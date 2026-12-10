@@ -19,6 +19,7 @@ Dashboard web de métricas de valoración de acciones (datos de Yahoo Finance) c
 | Importar | Excel o CSV con prevalidación fila por fila. La carga es **atómica** (todo o nada), en modo agregar/actualizar o reemplazar. |
 | Administración | Gestión de cortes, usuarios y roles, e historial de cambios (auditoría). |
 | Exportar | CSV de la selección filtrada. |
+| **Comparador de Acciones** | Busca por ticker, nombre, industria o sector y compara de 2 a 6 acciones del corte que elijas. Incluye 21 indicadores en 7 categorías, una tabla con lo mejor (▲) y lo más débil (▼) de cada indicador frente a la mediana, gráficos (radar por categoría, indicadores en %, capitalización y P/E forward), puntaje 0–100 por categoría y general, y un análisis automático con ventajas competitivas, fortalezas, debilidades y señales de atención. Sugiere empresas comparables de la misma industria, abre la ficha financiera de cada una y exporta a CSV. La selección se guarda por usuario en el navegador. |
 | **Mi Portafolio de Inversiones** | Cada usuario (admin o lector) registra sus compras: ticker, empresa, fecha, precio, cantidad y comisión. Se muestran KPIs (capital invertido, valor actual, ganancia o pérdida, rentabilidad), distribución por sector y por empresa, evolución del patrimonio, tabla de posiciones, historial de compras y una ficha por posición. Permite agregar, editar y eliminar compras, y exportar a CSV. |
 
 ## Modelo de datos
@@ -83,6 +84,7 @@ public/            → sitio publicado en Render
   js/config.js     → URL y clave publicable de Supabase
   js/app.js        → lógica del dashboard y del CRUD
   js/portfolio.js  → sección Mi Portafolio de Inversiones
+  js/comparator.js → Comparador de Acciones (módulo independiente)
 supabase/migrations/ → esquema SQL (aplicado en el proyecto de Supabase)
 seed/              → datos iniciales al 05/12/2026 (Excel y JSON)
 render.yaml        → Blueprint de Render

@@ -47,6 +47,7 @@
       <button id="themeBtn" title="Cambiar tema">◐</button>
       <button id="exportBtn" class="market-only">⬇ CSV</button>
       <button id="pfExportBtn" class="portfolio-only">⬇ CSV</button>
+      <button id="cmpExportBtn" class="compare-only">⬇ CSV</button>
       <button class="btn-primary portfolio-only" id="pfAddBtn">＋ Registrar compra</button>
       <span class="admin-only market-only"><button id="newBtn">＋ Nuevo</button></span>
       <span class="admin-only market-only"><button class="btn-primary" id="importBtn">⬆ Importar</button></span>
@@ -65,6 +66,7 @@
   <nav class="viewnav" role="tablist">
     <button role="tab" data-view="market" class="active">📊 Mercado</button>
     <button role="tab" data-view="portfolio">💼 Mi Portafolio de Inversiones</button>
+    <button role="tab" data-view="compare">⚖️ Comparador de Acciones</button>
   </nav>
 
   <div id="marketView" class="market-only">
@@ -132,6 +134,49 @@
       </div>
     </div>
   </section>
+
+  <!-- ============ COMPARADOR DE ACCIONES ============ -->
+  <section id="compareView" class="compare-only">
+    <div class="card cmp-picker">
+      <div class="cmp-top">
+        <div class="cmp-search">
+          <input type="search" id="cmpSearch" placeholder="Buscar por ticker, nombre, industria o sector para agregar…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="cmpResults" aria-autocomplete="list">
+          <div class="cmp-results" id="cmpResults" role="listbox" hidden></div>
+        </div>
+        <label class="inline">Corte <select id="cmpSnapshot" aria-label="Fecha de los datos del comparador"></select></label>
+        <button id="cmpClear">Quitar todas</button>
+      </div>
+      <div class="chips" id="cmpChips"></div>
+      <div class="cmp-suggest" id="cmpSuggest"></div>
+    </div>
+
+    <div id="cmpEmpty" class="card empty">
+      <h2>Compara dos o más empresas</h2>
+      <p class="muted">Busca por ticker o nombre y agrega hasta 6 acciones. Se comparan precio, capitalización, valoración, crecimiento, rentabilidad, dividendos, variación en 52 semanas y upside, con los datos del corte seleccionado.</p>
+      <div id="cmpQuick"></div>
+    </div>
+
+    <div id="cmpBody" hidden>
+      <div class="kpis" id="cmpScores"></div>
+      <div class="grid">
+        <div class="card"><h2>Perfil por categoría</h2><div class="cap">Puntaje relativo 0–100 dentro del grupo comparado (100 = mejor en todos los indicadores de la categoría)</div><div class="chart-box"><canvas id="cmpRadar"></canvas></div></div>
+        <div class="card"><h2>Indicadores clave en %</h2><div class="cap">Crecimiento de ventas, margen neto, ROE, dividend yield, variación 52s y upside</div><div class="chart-box"><canvas id="cmpPct"></canvas></div></div>
+        <div class="card"><h2>Capitalización bursátil</h2><div class="cap">USD · tamaño relativo de cada empresa</div><div class="chart-box sm"><canvas id="cmpCap"></canvas></div></div>
+        <div class="card"><h2>P/E forward</h2><div class="cap">Veces utilidades esperadas · menor = valoración más barata</div><div class="chart-box sm"><canvas id="cmpPe"></canvas></div></div>
+      </div>
+      <div class="card" style="margin-bottom:16px">
+        <h2>Tabla comparativa</h2>
+        <div class="cap"><span class="best-mark">▲ mejor</span> y <span class="worst-mark">▼ más débil</span> del grupo en cada indicador · clic en el nombre de una empresa para ver su ficha financiera</div>
+        <div class="table-wrap"><table id="cmpTbl"><thead></thead><tbody></tbody></table></div>
+      </div>
+      <div class="card">
+        <h2>Análisis automático</h2>
+        <div class="cap" id="cmpAnalysisCap"></div>
+        <div id="cmpWinners"></div>
+        <div class="cmp-analysis" id="cmpAnalysis"></div>
+      </div>
+    </div>
+  </section>
 </div>
 
 <div class="modal-bg" id="modalBg"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
@@ -140,5 +185,6 @@
 
 <script src="js/app.js"></script>
 <script src="js/portfolio.js"></script>
+<script src="js/comparator.js"></script>
 </body>
 </html>

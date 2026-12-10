@@ -139,3 +139,51 @@ code{font-size:12px;background:var(--surface-2);padding:1px 5px;border-radius:4p
 .legend{display:flex;gap:14px;font-size:12px;color:var(--text-2);margin:-4px 0 8px;flex-wrap:wrap}
 .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
 .legend i.dash{background:repeating-linear-gradient(90deg,currentColor 0 4px,transparent 4px 7px);height:2px}
+
+/* ---------- Comparador de acciones ---------- */
+#appView[data-view="compare"] .market-only{display:none !important}
+#appView:not([data-view="compare"]) .compare-only{display:none !important}
+.cmp-picker{margin-bottom:16px}
+.cmp-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.cmp-search{position:relative;flex:1;min-width:260px}
+.cmp-search input{width:100%;padding:9px 12px}
+.cmp-results{position:absolute;left:0;right:0;top:calc(100% + 4px);background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);max-height:320px;overflow:auto;z-index:30;padding:4px}
+.cmp-results .opt{display:flex;justify-content:space-between;gap:12px;padding:8px 10px;border-radius:6px;cursor:pointer;font-size:13px}
+.cmp-results .opt:hover,.cmp-results .opt.active{background:var(--surface-2)}
+.cmp-results .opt.disabled{opacity:.5;cursor:not-allowed}
+.cmp-results .opt small{color:var(--text-3)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:5px 6px 5px 10px;border:1px solid var(--border);border-radius:999px;font-size:13px;background:var(--surface)}
+.chip .dot{width:10px;height:10px;border-radius:50%}
+.chip b{cursor:pointer}
+.chip button{border:none;padding:2px 6px;border-radius:999px;font-size:12px;background:none;color:var(--text-2)}
+.chip.na{opacity:.55;border-style:dashed}
+.cmp-suggest{margin-top:10px;font-size:12px;color:var(--text-2);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.cmp-suggest button{padding:3px 10px;font-size:12px;border-radius:999px}
+.chart-box.sm{height:240px}
+#cmpTbl th,#cmpTbl td{text-align:right}
+#cmpTbl th:first-child,#cmpTbl td:first-child{text-align:left;position:sticky;left:0;background:var(--surface);z-index:2}
+#cmpTbl thead th:first-child{background:var(--surface-2);z-index:3}
+#cmpTbl thead th{cursor:default}
+#cmpTbl thead th .co{cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+#cmpTbl tr.cat td{background:var(--surface-2);font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-2);font-weight:600}
+#cmpTbl td.best{font-weight:650}
+#cmpTbl td.best::after{content:" ▲";color:var(--pos);font-size:10px}
+#cmpTbl td.worst::after{content:" ▼";color:var(--neg);font-size:10px}
+#cmpTbl td.na{color:var(--text-3)}
+#cmpTbl .hint-dir{font-size:11px;color:var(--text-3);font-weight:400}
+.best-mark{color:var(--pos)} .worst-mark{color:var(--neg)}
+.cmp-analysis{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:14px}
+.cmp-co{border:1px solid var(--border);border-radius:12px;padding:14px;background:var(--surface)}
+.cmp-co h3{margin:0;font-size:16px;display:flex;align-items:center;gap:8px}
+.cmp-co h3 .dot{width:10px;height:10px;border-radius:50%}
+.cmp-co .score{font-size:12px;color:var(--text-2);margin-top:2px}
+.cmp-co h4{margin:12px 0 4px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-2)}
+.cmp-co ul{margin:0;padding-left:18px;font-size:13px}
+.cmp-co li{margin:3px 0}
+.cmp-co .adv li::marker{content:"★ ";color:var(--s1)}
+.cmp-co .str li::marker{content:"▲ ";color:var(--pos)}
+.cmp-co .weak li::marker{content:"▼ ";color:var(--neg)}
+.cmp-co .alert li::marker{content:"⚠ ";color:var(--warn)}
+.win-table td,.win-table th{text-align:left}
+.kpi .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
