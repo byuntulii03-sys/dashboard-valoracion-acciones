@@ -185,7 +185,7 @@
     <div class="card opt-params">
       <div class="opt-head">
         <div><h2>Parámetros del portafolio</h2><div class="cap">Modelo de media-varianza (Markowitz) con rendimientos, volatilidades y correlaciones históricas de precios diarios ajustados.</div></div>
-        <div class="actions"><button id="optUsePf">💼 Usar mi portafolio</button><button id="optSync">↻ Actualizar histórico</button></div>
+        <div class="actions"><button id="optHelpToggle" aria-pressed="true">💡 Explicaciones: sí</button><button id="optUsePf">💼 Usar mi portafolio</button><button id="optSync">↻ Actualizar histórico</button></div>
       </div>
       <div class="cmp-search" style="margin-top:12px">
         <input type="search" id="optSearch" placeholder="Agrega acciones por ticker, nombre, industria o sector (2 a 15)…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="optResults" aria-autocomplete="list">
@@ -202,37 +202,54 @@
         <label class="field"><span class="req">Tasa libre de riesgo <span class="unit">%</span></span><input id="optRf" inputmode="decimal" value="4"><span class="hint">Para el ratio de Sharpe</span></label>
         <label class="field"><span class="req">Capital a invertir <span class="unit">USD</span></span><input id="optCapital" inputmode="decimal" value="10000"><span class="hint" id="optCapHint"></span></label>
       </form>
+      <details class="explain explain-d">
+        <summary>💡 ¿Qué significa cada parámetro?</summary>
+        <ul>
+          <li><b>Acciones:</b> las empresas entre las que quieres repartir tu dinero. Mientras más variadas (distintos sectores), más fácil es reducir el riesgo.</li>
+          <li><b>Rentabilidad objetivo:</b> cuánto te gustaría ganar en promedio al año. Ejemplo: 12 % significa que por cada $1,000 esperas ganar unos $120 al año, en promedio.</li>
+          <li><b>Riesgo máximo (volatilidad):</b> cuánto aceptas que suba y baje el valor de tu inversión en un año. Con 18 %, $1,000 podrían terminar el año, en un año típico, unos $180 por encima o por debajo de lo esperado. Conservador = menos sobresaltos, agresivo = más.</li>
+          <li><b>Peso mínimo y máximo por acción:</b> el porcentaje más bajo y más alto que puede tener cada acción. Un máximo de 40 % evita poner “todos los huevos en la misma canasta”. Un mínimo de 0 % permite que una acción quede fuera.</li>
+          <li><b>Ventana histórica:</b> cuántos años del pasado se usan para estimar. Más años incluyen más épocas buenas y malas; menos años reflejan mejor lo reciente.</li>
+          <li><b>Tasa libre de riesgo:</b> lo que podrías ganar sin arriesgar, por ejemplo con letras del Tesoro o un depósito a plazo. Sirve para medir si vale la pena el riesgo.</li>
+          <li><b>Capital:</b> cuánto dinero piensas invertir. Solo se usa para convertir los porcentajes en montos.</li>
+        </ul>
+      </details>
       <div class="notice err" id="optErr" hidden></div>
       <div class="mfoot"><span class="muted small left">Los resultados son estimaciones basadas en el comportamiento histórico y <b>no garantizan rentabilidades futuras</b>.</span>
         <button id="optSave" disabled>💾 Guardar escenario</button><button class="btn-primary" id="optRun">Calcular pesos óptimos</button></div>
     </div>
 
-    <div id="optEmpty" class="card empty"><h2>Define tu portafolio</h2><p class="muted">Agrega al menos 2 acciones, ajusta la rentabilidad objetivo y el riesgo máximo, y presiona <b>Calcular pesos óptimos</b>.</p></div>
+    <div id="optEmpty" class="card empty"><h2>Define tu portafolio</h2><p class="muted">Agrega al menos 2 acciones, ajusta la rentabilidad objetivo y el riesgo máximo, y presiona <b>Calcular pesos óptimos</b>.</p><div class="explain" style="text-align:left;max-width:760px;margin:14px auto 0"><b>💡 ¿Para qué sirve esta herramienta?</b> Te ayuda a decidir <b>qué porcentaje de tu dinero poner en cada acción</b>. Mira cómo se comportaron las acciones en el pasado: cuánto subieron y cuánto se movieron, y si suelen subir y bajar al mismo tiempo. Con eso busca la combinación que, con el menor riesgo posible, se acerque a la ganancia que quieres. Es una guía basada en el pasado, no una promesa: el futuro puede ser distinto.</div></div>
 
     <div id="optBody" hidden>
       <div class="opt-status" id="optStatus"></div>
+      <div class="explain conclusion" data-note="summary"></div>
       <div class="kpis" id="optKpis"></div>
+      <div class="explain" data-note="kpis" style="margin:-4px 0 16px"></div>
       <div class="grid">
-        <div class="card"><h2>Distribución de pesos recomendada</h2><div class="cap">% del capital por acción</div><div class="chart-box"><canvas id="optWeights"></canvas></div></div>
-        <div class="card"><h2>Composición actual vs. optimizada</h2><div class="cap" id="optCmpCap"></div><div class="chart-box"><canvas id="optCompare"></canvas></div></div>
+        <div class="card"><h2>Distribución de pesos recomendada</h2><div class="cap">% del capital por acción</div><div class="chart-box"><canvas id="optWeights"></canvas></div><div class="explain" data-note="weights"></div></div>
+        <div class="card"><h2>Composición actual vs. optimizada</h2><div class="cap" id="optCmpCap"></div><div class="chart-box"><canvas id="optCompare"></canvas></div><div class="explain" data-note="compare"></div></div>
       </div>
       <div class="grid">
-        <div class="card"><h2>Frontera eficiente</h2><div class="cap">Rendimiento esperado vs. volatilidad anual con las restricciones definidas</div><div class="chart-box"><canvas id="optFrontier"></canvas></div></div>
-        <div class="card"><h2>Matriz de correlaciones</h2><div class="cap" id="optCorrCap">Correlación de rendimientos diarios · azul = positiva, rojo = negativa</div><div class="table-wrap" style="max-height:330px"><table class="corr" id="optCorr"></table></div></div>
+        <div class="card"><h2>Frontera eficiente</h2><div class="cap">Rendimiento esperado vs. volatilidad anual con las restricciones definidas</div><div class="chart-box"><canvas id="optFrontier"></canvas></div><div class="explain" data-note="frontier"></div></div>
+        <div class="card"><h2>Matriz de correlaciones</h2><div class="cap" id="optCorrCap">Correlación de rendimientos diarios · azul = positiva, rojo = negativa</div><div class="table-wrap" style="max-height:330px"><table class="corr" id="optCorr"></table></div><div class="explain" data-note="corr"></div></div>
       </div>
       <div class="card" style="margin-bottom:16px">
         <h2>Asignación por acción</h2><div class="cap" id="optAllocCap"></div>
         <div class="table-wrap"><table id="optTbl" class="list-table"></table></div>
+        <div class="explain" data-note="alloc"></div>
       </div>
       <div class="card" style="margin-bottom:16px">
         <h2>Portafolios de referencia</h2><div class="cap">Mismas acciones y restricciones · rendimiento y riesgo anualizados</div>
         <div class="table-wrap"><table id="optRefTbl" class="list-table"></table></div>
+        <div class="explain" data-note="refs"></div>
       </div>
     </div>
 
     <div class="card">
       <div class="opt-head"><div><h2>Escenarios guardados</h2><div class="cap">Compara distintos parámetros. Se guardan en tu cuenta.</div></div></div>
       <div class="table-wrap" style="margin-top:8px"><table id="optScenTbl" class="list-table"></table></div>
+      <div class="explain" data-note="scen"><b>💡 ¿Para qué sirven los escenarios?</b> Para comparar “¿qué pasaría si…?”. Por ejemplo, guarda uno con riesgo conservador y otro con riesgo agresivo, o uno con 3 años de historia y otro con 5. En la tabla verás lado a lado cuánto rendimiento esperas y cuánto riesgo asumes en cada uno. “Cargar” vuelve a calcular el escenario con los precios más recientes, así que los números pueden cambiar un poco.</div>
     </div>
   </section>
 </div>

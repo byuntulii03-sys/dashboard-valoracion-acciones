@@ -208,3 +208,13 @@ table.corr td{text-align:center;padding:6px 4px;border:none;border-radius:4px;mi
 #optTbl tfoot td{font-weight:650;background:var(--surface-2)}
 .opt-chip-meta{font-size:11px;color:var(--text-3)}
 .chip.warn{border-color:var(--warn)}
+
+/* ---------- Explicaciones en lenguaje sencillo (Pesos Óptimos) ---------- */
+.explain{background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;color:var(--text);margin-top:12px}
+.explain:empty{display:none}
+.explain ul{margin:6px 0 0;padding-left:18px} .explain li{margin:3px 0}
+.explain .lbl{font-weight:650;margin-right:4px}
+.explain.conclusion{border-left:4px solid var(--accent);margin:0 0 16px;font-size:14px}
+.explain-d summary{cursor:pointer;font-weight:600}
+.explain-d[open] summary{margin-bottom:4px}
+#optimizerView.no-help .explain{display:none !important}

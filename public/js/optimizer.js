@@ -158,7 +158,7 @@
     renderScenarios();
     const has=!!O.result; $('optEmpty').hidden=has; $('optBody').hidden=!has;
     if(!has) return;
-    renderStatus(); renderKpis(); renderCharts(); renderCorr(); renderAlloc(); renderRefs();
+    renderStatus(); renderKpis(); renderCharts(); renderCorr(); renderAlloc(); renderRefs(); renderNotes();
   }
 
   function renderStatus(){
@@ -265,14 +265,90 @@
           <td>${q.vol<=p.maxVol+1e-9?'✓':'<span class="neg">No</span>'}</td><td class="muted" style="white-space:normal;text-align:left">${esc(top)}</td>
           <td>${q!==r.recommended?`<button class="icon-btn" data-use="${k}">Ver</button>`:'<span class="muted small">mostrando</span>'}</td></tr>`; }).join('')+'</tbody>';
     $('optRefTbl').querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{ const q=refs[+b.dataset.use][1];
-      if(q===O.result.base){ O.result={...O.result,recommended:q,status:O.result.baseStatus}; renderStatus(); renderKpis(); renderCharts(); renderAlloc(); renderRefs(); renderScenarios(); return; }
+      if(q===O.result.base){ O.result={...O.result,recommended:q,status:O.result.baseStatus}; renderStatus(); renderKpis(); renderCharts(); renderAlloc(); renderRefs(); renderScenarios(); renderNotes(); return; }
       O.result={...O.result,recommended:q,status:'manual'}; renderManual(refs[+b.dataset.use][0]); });
   }
   function renderManual(name){
-    renderKpis(); renderCharts(); renderAlloc(); renderRefs(); renderScenarios();
+    renderKpis(); renderCharts(); renderAlloc(); renderRefs(); renderScenarios(); renderNotes();
     const q=O.result.recommended;
     $('optStatus').className='opt-status warn';
     $('optStatus').innerHTML=`<h3>Mostrando: ${esc(name)}</h3><p>Rendimiento esperado ${pctf(q.ret)} · volatilidad ${pctf(q.vol)}${q.vol>O.params.maxVol?` <b class="neg">(supera tu riesgo máximo de ${pctf(O.params.maxVol,1)})</b>`:''}. Usa <b>Ver</b> en “Recomendado” o <b>Recalcular</b> para volver a la recomendación según tus parámetros.</p>`;
+  }
+
+
+  /* ---------- Explicaciones en lenguaje sencillo ---------- */
+  const lst = (arr,last=' y ') => arr.length<=1 ? (arr[0]||'') : arr.slice(0,-1).join(', ')+last+arr[arr.length-1];
+  const per1000 = r => money(r*1000).replace('.00','');
+  function note(key,html){ const el=document.querySelector(`#optimizerView [data-note="${key}"]`); if(el) el.innerHTML=html; }
+  function sharpeWord(s){ if(!isNum(s)) return 'no se puede calcular'; if(s<0) return 'negativo: se espera ganar menos que sin arriesgar'; if(s<0.5) return 'bajo'; if(s<1) return 'aceptable'; if(s<2) return 'bueno'; return 'muy alto (poco habitual; tómalo con cautela)'; }
+
+  function renderNotes(){
+    const r=O.result, p=O.params, q=r.recommended, cur=r.current, w=q.w, tk=p.tickers, cap=p.capital;
+    const order=tk.map((t,i)=>i).sort((a,b)=>w[b]-w[a]), inv=order.filter(i=>w[i]>0.005), out=order.filter(i=>w[i]<=0.005);
+    const lo1=q.ret-q.vol, hi1=q.ret+q.vol, lo2=q.ret-2*q.vol;
+
+    // Conclusión general
+    const statusTxt={ok:`<b>Sí es posible</b> buscar tu objetivo de ${pctf(p.targetReturn,1)} al año sin pasar tu límite de riesgo.`,
+      risk_limited:`Tu objetivo de ${pctf(p.targetReturn,1)} <b>exige más riesgo del que aceptas</b>, así que te proponemos lo mejor posible dentro de tu límite.`,
+      unreachable:`Con estas acciones y límites, <b>tu objetivo de ${pctf(p.targetReturn,1)} no se puede alcanzar</b>; te mostramos la opción más cercana.`,
+      risk_infeasible:`Con estas acciones <b>no se puede bajar el riesgo hasta tu límite</b> de ${pctf(p.maxVol,1)}; te mostramos la combinación más segura posible.`,
+      manual:`Estás viendo una combinación de referencia elegida por ti, no la recomendada para tus parámetros.`}[r.status]||'';
+    const better=cur.fromPf ? (q.vol<cur.vol-0.001 && q.ret>=cur.ret-0.001 ? ` Frente a tu portafolio actual, la propuesta <b>reduce el riesgo</b> (de ${pctf(cur.vol,1)} a ${pctf(q.vol,1)}) sin sacrificar rendimiento esperado.`
+        : q.vol<cur.vol-0.001 ? ` Frente a tu portafolio actual, la propuesta <b>baja el riesgo</b> de ${pctf(cur.vol,1)} a ${pctf(q.vol,1)}, a cambio de un rendimiento esperado algo menor (${pctf(cur.ret,1)} → ${pctf(q.ret,1)}).`
+        : q.ret>cur.ret+0.001 ? ` Frente a tu portafolio actual, la propuesta <b>espera más rendimiento</b> (${pctf(cur.ret,1)} → ${pctf(q.ret,1)}).` : '') : '';
+    note('summary',`<span class="lbl">📝 Conclusión en palabras simples:</span> ${statusTxt} La recomendación es repartir tu dinero principalmente en <b>${lst(inv.slice(0,3).map(i=>`${tk[i]} (${pctf(w[i],0)})`))}</b>${inv.length>3?` y ${inv.length-3} acción(es) más`:''}. Si las acciones se comportaran como en los últimos ${p.windowYears} año(s), esperarías ganar en promedio <b>${pctf(q.ret,1)} al año</b> (unos <b>${per1000(q.ret)} por cada $1,000</b>), con altibajos de alrededor de <b>±${pctf(q.vol,1)}</b>.${better} <i>Recuerda: es una estimación basada en el pasado, no una garantía.</i>`);
+
+    // KPIs
+    note('kpis',`<span class="lbl">💡 Cómo leer estos números:</span><ul>
+      <li><b>Rendimiento esperado (${pctf(q.ret,1)}):</b> la ganancia anual promedio que tendría esta combinación si el futuro se pareciera al pasado.</li>
+      <li><b>Volatilidad (${pctf(q.vol,1)}):</b> qué tanto se mueve el valor. Como referencia aproximada, en <b>2 de cada 3 años</b> el resultado podría quedar entre <b>${pctf(lo1,0)}</b> y <b>${pctf(hi1,0)}</b>${lo2<0?`, y en un año muy malo (aprox. 1 de cada 40) podría ser una <b>pérdida de ${pctf(-lo2,0)} o más</b>`:''}.</li>
+      <li><b>Ratio de Sharpe (${isNum(q.sharpe)?nf(2).format(q.sharpe):'—'}):</b> cuánta ganancia extra obtienes por cada unidad de riesgo, frente a invertir sin riesgo al ${pctf(p.riskFree,1)}. Mientras más alto, mejor. Este valor es <b>${sharpeWord(q.sharpe)}</b>.</li>
+      <li><b>Diversificación:</b> cuántas acciones reciben dinero. Repartir entre varias reduce el daño si a una le va mal.</li>
+      <li><b>Rango alcanzable:</b> con estas acciones y límites, lo mínimo y lo máximo que podrías esperar ganar. Si tu objetivo está fuera de ese rango, no se puede cumplir.</li></ul>`);
+
+    // Pesos
+    const capped=inv.filter(i=>Math.abs(w[i]-r.ub[i])<0.0005), floored=order.filter(i=>r.lb[i]>0&&Math.abs(w[i]-r.lb[i])<0.0005);
+    note('weights',`<span class="lbl">💡 Qué muestra:</span> cómo repartir tu dinero. De cada <b>$100</b> pondrías ${lst(inv.slice(0,4).map(i=>`<b>$${nf(0).format(w[i]*100)}</b> en ${tk[i]}`))}${inv.length>4?' y el resto en las demás':''}. Con tu capital de ${money(cap)}, la mayor inversión sería <b>${money(w[inv[0]]*cap)} en ${tk[inv[0]]}</b>.
+      ${capped.length?` ${lst(capped.map(i=>tk[i]))} llegó al <b>máximo permitido</b> (${pctf(r.ub[capped[0]],0)}): el modelo le habría dado más, pero tu límite lo impide.`:''}
+      ${out.length?` ${lst(out.map(i=>tk[i]))} <b>queda(n) fuera</b> porque, con lo que ya aportan las demás, no mejora(n) la combinación de ganancia y riesgo.`:''}
+      ${floored.length?` ${lst(floored.map(i=>tk[i]))} solo recibe(n) el mínimo que fijaste.`:''}`);
+
+    // Actual vs optimizada
+    const diffs=tk.map((t,i)=>({t,d:w[i]-cur.w[i]})).filter(x=>Math.abs(x.d)>=0.005).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d));
+    const up=diffs.filter(x=>x.d>0).slice(0,3), down=diffs.filter(x=>x.d<0).slice(0,3);
+    note('compare', cur.fromPf
+      ? `<span class="lbl">💡 Qué cambiar:</span> naranja es cómo tienes repartido hoy tu dinero en estas acciones; azul es la propuesta. Para acercarte a la propuesta tendrías que ${up.length?`<b>aumentar</b> ${lst(up.map(x=>`${x.t} (≈ ${money(x.d*cap)})`))}`:''}${up.length&&down.length?' y ':''}${down.length?`<b>reducir</b> ${lst(down.map(x=>`${x.t} (≈ ${money(-x.d*cap)})`))}`:''}${!diffs.length?'hacer cambios mínimos: tu reparto ya está muy cerca del sugerido':''}. Tu reparto actual espera ${pctf(cur.ret,1)} con ${pctf(cur.vol,1)} de riesgo; la propuesta, ${pctf(q.ret,1)} con ${pctf(q.vol,1)}. Antes de mover dinero, considera comisiones e impuestos.`
+      : `<span class="lbl">💡 Qué muestra:</span> como no tienes estas acciones en <b>Mi Portafolio</b>, la referencia naranja reparte el dinero <b>en partes iguales</b> (${pctf(1/tk.length,0)} cada una). Repartir en partes iguales esperaría ${pctf(cur.ret,1)} con ${pctf(cur.vol,1)} de riesgo; la propuesta, ${pctf(q.ret,1)} con ${pctf(q.vol,1)}. La diferencia muestra lo que aporta optimizar en lugar de repartir “a ojo”.`);
+
+    // Frontera
+    const F=r.frontier, retAtCurVol=Math.max(...F.filter(f=>f.vol<=cur.vol+1e-9).map(f=>f.ret)), volAtCurRet=Math.min(...F.filter(f=>f.ret>=cur.ret-1e-9).map(f=>f.vol));
+    const curTxt = isFinite(retAtCurVol)&&retAtCurVol>cur.ret+0.002
+      ? ` El rombo naranja (${cur.fromPf?'tu portafolio actual':'pesos iguales'}) está <b>por debajo de la curva</b>: con el mismo riesgo (${pctf(cur.vol,1)}) podrías esperar hasta <b>${pctf(retAtCurVol,1)}</b>${isFinite(volAtCurRet)&&volAtCurRet<cur.vol-0.002?`, o lograr su mismo rendimiento con solo <b>${pctf(volAtCurRet,1)}</b> de riesgo`:''}.`
+      : isFinite(volAtCurRet)&&volAtCurRet<cur.vol-0.002 ? ` El rombo naranja podría lograr su mismo rendimiento con menos riesgo (${pctf(volAtCurRet,1)} en vez de ${pctf(cur.vol,1)}).`
+      : ' El rombo naranja ya está prácticamente sobre la curva: es una combinación eficiente.';
+    note('frontier',`<span class="lbl">💡 Cómo leerlo:</span> cada punto es una forma de repartir el dinero. Hacia la <b>derecha</b> hay más riesgo; hacia <b>arriba</b>, más ganancia esperada. La <b>curva gris</b> reúne las mejores combinaciones posibles: para cada nivel de riesgo, la de mayor ganancia. Los puntos grises son las acciones por separado; casi siempre quedan a la derecha de la curva, porque <b>combinarlas reduce el riesgo</b>. Las líneas punteadas marcan tu riesgo máximo y tu objetivo; lo ideal es estar arriba de “Objetivo” y a la izquierda de “Riesgo máx.”.${curTxt}`);
+
+    // Correlaciones
+    const M=O.model.corr, pairs=[]; for(let i=0;i<tk.length;i++) for(let j=i+1;j<tk.length;j++) pairs.push({a:tk[i],b:tk[j],c:M[i][j]});
+    pairs.sort((x,y)=>y.c-x.c); const avg=pairs.reduce((s,x)=>s+x.c,0)/pairs.length, hi=pairs[0], low=pairs[pairs.length-1];
+    const level=avg<0.3?'<b>buena</b>: en general no se mueven igual, así que combinarlas reduce bastante el riesgo':avg<0.6?'<b>moderada</b>: se mueven parecido con frecuencia, así que la diversificación ayuda, pero menos':'<b>baja</b>: tienden a subir y bajar juntas, así que combinarlas reduce poco el riesgo. Considera agregar acciones de otros sectores o activos distintos (oro, bonos)';
+    note('corr',`<span class="lbl">💡 Qué significa:</span> la correlación indica si dos acciones suben y bajan <b>al mismo tiempo</b>. Cerca de <b>1</b> (azul intenso) se mueven casi igual; cerca de <b>0</b>, cada una va por su lado; <b>negativa</b> (rojo), una suele subir cuando la otra baja. Para diversificar conviene combinar acciones con correlación baja. En este grupo, la pareja más parecida es <b>${hi.a} y ${hi.b}</b> (${nf(2).format(hi.c)}) y la más independiente es <b>${low.a} y ${low.b}</b> (${nf(2).format(low.c)}). Con un promedio de ${nf(2).format(avg)}, la diversificación es ${level}.`);
+
+    // Asignación
+    const best=order.reduce((b,i)=>O.model.mu[i]>O.model.mu[b]?i:b,0), safest=order.reduce((b,i)=>O.model.vol[i]<O.model.vol[b]?i:b,0);
+    note('alloc',`<span class="lbl">💡 Cómo usar esta tabla:</span><ul>
+      <li><b>Rend. esperado</b> y <b>Volatilidad</b> son de cada acción por separado. Por ejemplo, ${tk[best]} tuvo el mayor rendimiento promedio (${pctf(O.model.mu[best],1)} al año) y ${tk[safest]} fue la más estable (${pctf(O.model.vol[safest],1)} de volatilidad).</li>
+      <li><b>Rend. total período</b> es cuánto subió (o bajó) cada acción en toda la ventana elegida, incluyendo dividendos.</li>
+      <li><b>Peso óptimo</b> y <b>Monto</b> te dicen cuánto invertir en cada una. <b>Acciones aprox.</b> divide el monto entre el último precio; si tu bróker no permite fracciones, redondea hacia abajo y el sobrante queda en efectivo.</li>
+      <li>Una acción con buen rendimiento puede recibir poco peso si es muy volátil o se mueve igual que otras que ya están en el portafolio.</li></ul>`);
+
+    // Referencias
+    note('refs',`<span class="lbl">💡 Para quién es cada opción:</span><ul>
+      <li><b>Recomendado:</b> el que mejor se ajusta a tu objetivo y a tu límite de riesgo.</li>
+      <li><b>Mínima varianza:</b> para quien prioriza dormir tranquilo. Es la combinación que menos se mueve (${pctf(r.minVar.vol,1)}), aunque espere menos (${pctf(r.minVar.ret,1)}).</li>
+      <li><b>Máximo Sharpe:</b> la combinación más “eficiente”, la que más gana por cada unidad de riesgo (${pctf(r.maxSharpe.ret,1)} con ${pctf(r.maxSharpe.vol,1)}). Suele ser un buen punto medio.</li>
+      <li><b>Máximo rendimiento:</b> para quien acepta muchos altibajos a cambio de la mayor ganancia esperada (${pctf(r.maxRet.ret,1)} con ${pctf(r.maxRet.vol,1)}). Concentra el dinero en pocas acciones.</li>
+      <li>La columna <b>Dentro del riesgo</b> indica si la opción respeta tu riesgo máximo. Con <b>Ver</b> puedes revisar cualquiera en los gráficos y la tabla.</li></ul>`);
   }
 
   /* ---------- Escenarios (Supabase) ---------- */
@@ -364,6 +440,10 @@
   document.querySelector('.viewnav [data-view="optimizer"]').addEventListener('click',()=>setTimeout(enter,0));
   $('themeBtn').addEventListener('click',()=>setTimeout(()=>{ if(isVisible()&&O.result){ renderCharts(); renderCorr(); } },0));
   sb.auth.onAuthStateChange(ev=>{ if(ev==='SIGNED_OUT'){ Object.assign(O,{tickers:[],result:null,model:null,params:null,scenarios:[],restored:false,loaded:false}); } });
+
+  function setHelp(on){ $('optimizerView').classList.toggle('no-help',!on); $('optHelpToggle').textContent=`💡 Explicaciones: ${on?'sí':'no'}`; $('optHelpToggle').setAttribute('aria-pressed',on); try{ localStorage.setItem('optHelp',on?'1':'0'); }catch(_){} }
+  $('optHelpToggle').onclick=()=>setHelp($('optimizerView').classList.contains('no-help'));
+  try{ setHelp(localStorage.getItem('optHelp')!=='0'); }catch(_){ setHelp(true); }
 
   window.Optimizer={open:enter};
 })();
