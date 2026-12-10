@@ -41,13 +41,15 @@
       <div class="sub" id="subtitle">Cargando…</div>
     </div>
     <div class="actions">
-      <label class="inline">Corte
+      <label class="inline market-only">Corte
         <select id="snapshotSel" aria-label="Fecha de los datos"></select>
       </label>
       <button id="themeBtn" title="Cambiar tema">◐</button>
-      <button id="exportBtn">⬇ CSV</button>
-      <span class="admin-only"><button id="newBtn">＋ Nuevo</button></span>
-      <span class="admin-only"><button class="btn-primary" id="importBtn">⬆ Importar</button></span>
+      <button id="exportBtn" class="market-only">⬇ CSV</button>
+      <button id="pfExportBtn" class="portfolio-only">⬇ CSV</button>
+      <button class="btn-primary portfolio-only" id="pfAddBtn">＋ Registrar compra</button>
+      <span class="admin-only market-only"><button id="newBtn">＋ Nuevo</button></span>
+      <span class="admin-only market-only"><button class="btn-primary" id="importBtn">⬆ Importar</button></span>
       <div class="menu">
         <button id="userBtn" class="user-btn"><span id="userEmail"></span> <span class="role" id="userRole"></span> ▾</button>
         <div class="menu-list" id="userMenu" hidden>
@@ -60,6 +62,12 @@
     </div>
   </header>
 
+  <nav class="viewnav" role="tablist">
+    <button role="tab" data-view="market" class="active">📊 Mercado</button>
+    <button role="tab" data-view="portfolio">💼 Mi Portafolio de Inversiones</button>
+  </nav>
+
+  <div id="marketView" class="market-only">
   <div class="filters">
     <label>Buscar<input type="search" id="q" placeholder="Ticker, nombre, industria, país…"></label>
     <label>Sector<select id="fSector"></select></label>
@@ -91,6 +99,39 @@
       <div class="pager"><span id="pageInfo"></span><span><button id="prev">‹ Anterior</button> <button id="next">Siguiente ›</button></span></div>
     </div>
   </div>
+  </div><!-- /marketView -->
+
+  <!-- ============ MI PORTAFOLIO ============ -->
+  <section id="portfolioView" class="portfolio-only">
+    <div id="pfEmpty" class="card empty" hidden>
+      <h2>Tu portafolio está vacío</h2>
+      <p class="muted">Registra tu primera compra de acciones. La valoración usa automáticamente el último precio disponible en la plataforma.</p>
+      <button class="btn-primary" id="pfEmptyAdd">＋ Registrar compra</button>
+    </div>
+    <div id="pfBody">
+      <div class="kpis" id="pfKpis"></div>
+      <div class="grid">
+        <div class="card"><h2>Distribución por sector</h2><div class="cap">% del valor actual del portafolio</div><div class="chart-box"><canvas id="pfSector"></canvas></div></div>
+        <div class="card"><h2>Distribución por empresa</h2><div class="cap">% del valor actual · 10 mayores posiciones y resto agrupado</div><div class="chart-box"><canvas id="pfCompany"></canvas></div></div>
+      </div>
+      <div class="card" style="margin-bottom:16px">
+        <h2>Evolución del patrimonio</h2>
+        <div class="cap" id="pfEvoCap">Valor de mercado vs. capital invertido acumulado</div>
+        <div class="chart-box"><canvas id="pfEvolution"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="pf-tablehead">
+          <div><h2>Detalle del portafolio</h2><div class="cap">Clic en un encabezado para ordenar · clic en una posición para ver sus compras</div></div>
+          <label class="inline">Buscar <input type="search" id="pfQ" placeholder="Ticker o empresa"></label>
+        </div>
+        <div class="tabs" id="pfTabs">
+          <button class="tab active" data-pft="positions">Posiciones</button>
+          <button class="tab" data-pft="history">Historial de compras</button>
+        </div>
+        <div class="table-wrap"><table id="pfTbl"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+      </div>
+    </div>
+  </section>
 </div>
 
 <div class="modal-bg" id="modalBg"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
@@ -98,5 +139,6 @@
 <div class="loading" id="loading" hidden><div class="spinner"></div><span id="loadingMsg">Cargando…</span></div>
 
 <script src="js/app.js"></script>
+<script src="js/portfolio.js"></script>
 </body>
 </html>

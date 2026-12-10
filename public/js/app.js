@@ -97,6 +97,7 @@ function errMsg(e){
   if(/JWT expired/i.test(m)) return 'Tu sesión expiró. Vuelve a iniciar sesión.';
   if(/row-level security|permission denied|42501/i.test(m+(e.code||''))) return 'No tienes permisos para esta acción.';
   if(e.code==='23505') return 'Ya existe un registro con ese valor único.';
+  if(e.code==='23503' && /portfolio_transactions/i.test(m)) return 'No se puede eliminar: hay usuarios que tienen este instrumento en su portafolio.';
   if(e.code==='23503' && /violates foreign key/i.test(m)) return 'No se puede eliminar: hay registros relacionados que dependen de este.';
   return m;
 }
@@ -163,7 +164,7 @@ sb.auth.onAuthStateChange((event, session)=>{
   if(event==='PASSWORD_RECOVERY'){ setTimeout(promptNewPassword,50); }
   // No se llama a Supabase dentro del callback (evita bloqueos del cliente)
   if(session?.user && S.user?.id!==session.user.id){ S.user=session.user; setTimeout(startApp,0); }
-  if(!session){ S.user=null; setTimeout(showAuth,0); }
+  if(!session){ S.user=null; window.Portfolio?.reset(); setTimeout(showAuth,0); }
 });
 
 function showAuth(){ $('appView').hidden=true; $('authView').hidden=false; closeModal(); }
@@ -242,6 +243,7 @@ async function loadData(){
     loading(false);
   }
   initFilters(); applyFilters();
+  if(window.Portfolio) window.Portfolio.refresh();
 }
 
 /* =====================================================================
@@ -298,7 +300,7 @@ function baseOpts(){
 function mk(id,cfg){ if(charts[id]) charts[id].destroy(); charts[id]=new Chart($(id),cfg); }
 
 function renderCharts(){
-  if(!S.data.length) return;
+  if(!S.data.length || $('appView').dataset.view==='portfolio') return;
   const s1=css('--s1'), neg=css('--neg'), t2=css('--text-2'), f=S.filtered;
   const bySec={}; f.forEach(d=>{const k=d.SECTOR||'Sin sector'; bySec[k]=(bySec[k]||0)+(isNum(d.MARKET_CAP)?d.MARKET_CAP:0);});
   const sec=Object.entries(bySec).sort((a,b)=>b[1]-a[1]);
@@ -367,8 +369,10 @@ function openDetail(t){
    </div>
    <div class="mgrid">${Object.entries(DETAIL).map(([g,ks])=>`<div class="mgroup"><h4>${g}</h4>${ks.map(k=>`<div class="row"><span>${LABELS[k]||k}</span><span class="${cls(k,d[k])}">${esc(fmt(k,d[k]))}</span></div>`).join('')}</div>`).join('')}</div>
    <div class="mfoot"><span class="muted small left">Última modificación: ${d.updated_at?new Date(d.updated_at).toLocaleString('es-PE'):'—'}</span>
+     <button id="dPf">💼 Agregar a mi portafolio</button>
      ${S.isAdmin?`<button class="btn-danger" id="dDel">🗑 Eliminar</button><button class="btn-primary" id="dEdit">✎ Editar</button>`:''}
      <button data-close>Cerrar</button></div>`);
+  $('dPf').onclick=()=>window.Portfolio.openForm({ticker:d.TICKER});
   if(S.isAdmin){ $('dEdit').onclick=()=>openForm(d); $('dDel').onclick=()=>deleteFlow(d); }
 }
 
@@ -729,8 +733,8 @@ document.addEventListener('click',()=>$('userMenu').hidden=true);
 $('userMenu').addEventListener('click',async e=>{ const a=e.target.dataset.act; if(!a) return; $('userMenu').hidden=true;
   if(a==='logout'){ await sb.auth.signOut(); }
   if(a==='snapshots') openSnapshots(); if(a==='users') openUsers(); if(a==='audit') openAudit(); });
-$('themeBtn').onclick=()=>{const r=document.documentElement; const dark=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches; r.dataset.theme=dark?'light':'dark'; try{localStorage.setItem('theme',r.dataset.theme);}catch(_){} renderCharts();};
+$('themeBtn').onclick=()=>{const r=document.documentElement; const dark=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches; r.dataset.theme=dark?'light':'dark'; try{localStorage.setItem('theme',r.dataset.theme);}catch(_){} renderCharts(); window.Portfolio?.renderCharts();};
 try{ const t=localStorage.getItem('theme'); if(t) document.documentElement.dataset.theme=t; }catch(_){}
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change',renderCharts);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{renderCharts(); window.Portfolio?.renderCharts();});
 
 (async()=>{ const {data:{session}}=await sb.auth.getSession(); if(!session) showAuth(); })();

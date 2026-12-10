@@ -19,6 +19,7 @@ Dashboard web de métricas de valoración de acciones (datos de Yahoo Finance) c
 | Importar | Excel o CSV con prevalidación fila por fila. La carga es **atómica** (todo o nada), en modo agregar/actualizar o reemplazar. |
 | Administración | Gestión de cortes, usuarios y roles, e historial de cambios (auditoría). |
 | Exportar | CSV de la selección filtrada. |
+| **Mi Portafolio de Inversiones** | Cada usuario (admin o lector) registra sus compras: ticker, empresa, fecha, precio, cantidad y comisión. Se muestran KPIs (capital invertido, valor actual, ganancia o pérdida, rentabilidad), distribución por sector y por empresa, evolución del patrimonio, tabla de posiciones, historial de compras y una ficha por posición. Permite agregar, editar y eliminar compras, y exportar a CSV. |
 
 ## Modelo de datos
 
@@ -38,6 +39,8 @@ erDiagram
     observations ||--|| analyst_consensus : tiene
     recommendation_ratings ||--o{ analyst_consensus : califica
     auth_users ||--|| profiles : perfil
+    auth_users ||--o{ portfolio_transactions : registra
+    instruments ||--o{ portfolio_transactions : se_compra
 ```
 
 | Tabla | Descripción | Claves y controles |
@@ -57,9 +60,12 @@ erDiagram
 | `dividends` | Dividendo, rendimiento (en %) y payout | rendimiento entre 0 y 100 % |
 | `analyst_consensus` | Precios objetivo, n.º de analistas y recomendación | mín. ≤ medio ≤ máx., recomendación media entre 1 y 5, FK a recommendation_ratings |
 | `profiles` | Usuario y rol | FK → auth.users. No se puede cambiar el rol propio ni quedarse sin administradores |
+| `portfolio_transactions` | Compras de cada usuario: instrumento, empresa, fecha, precio, cantidad, comisión y notas | RLS: cada usuario solo ve y modifica sus propias filas. El dueño se asigna automáticamente. No admite fechas futuras (hora de Lima). Precio y cantidad > 0, comisión ≥ 0. FK a instruments con RESTRICT, así que no se puede borrar un instrumento que alguien tiene en su portafolio |
 | `audit_log` | Historial de INSERT/UPDATE/DELETE con datos anteriores y nuevos | se llena por triggers. Solo lo leen los administradores |
 
 **Métricas derivadas.** Upside, deuda neta, FCF yield, earnings yield, distancia y posición en el rango de 52 semanas se **calculan** en la vista `v_dashboard`, para que no puedan quedar inconsistentes.
+
+**Valoración del portafolio.** La vista `v_latest_prices` entrega el último precio de cada instrumento según el corte más reciente. `v_portfolio_transactions` cruza cada compra con ese precio. La evolución del patrimonio se calcula en el navegador a partir de las fechas de compra y de los cortes de precios: en cada fecha se usa el último precio conocido, sea de un corte o de una compra.
 
 **Seguridad (RLS).** Los usuarios autenticados pueden leer. Solo `is_admin()` puede insertar, actualizar o eliminar. El rol `anon` no tiene acceso. Las vistas usan `security_invoker`.
 
@@ -76,6 +82,7 @@ public/            → sitio publicado en Render
   css/styles.css
   js/config.js     → URL y clave publicable de Supabase
   js/app.js        → lógica del dashboard y del CRUD
+  js/portfolio.js  → sección Mi Portafolio de Inversiones
 supabase/migrations/ → esquema SQL (aplicado en el proyecto de Supabase)
 seed/              → datos iniciales al 05/12/2026 (Excel y JSON)
 render.yaml        → Blueprint de Render
