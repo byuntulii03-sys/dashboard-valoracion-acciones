@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard de Valoración de Acciones</title>
+<link rel="stylesheet" href="css/styles.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="js/config.js"></script>
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<section id="authView" class="auth-wrap" hidden>
+  <div class="auth-card">
+    <h1>Dashboard de Valoración</h1>
+    <p class="muted" id="authSubtitle">Inicia sesión para continuar</p>
+    <div class="auth-tabs">
+      <button class="tab active" data-auth="login">Ingresar</button>
+      <button class="tab" data-auth="signup">Crear cuenta</button>
+      <button class="tab" data-auth="reset">Olvidé mi clave</button>
+    </div>
+    <form id="authForm" novalidate>
+      <label id="nameRow" hidden>Nombre completo<input type="text" id="authName" maxlength="80" autocomplete="name"></label>
+      <label>Correo<input type="email" id="authEmail" required autocomplete="email"></label>
+      <label id="passRow">Contraseña<input type="password" id="authPass" minlength="8" required autocomplete="current-password"></label>
+      <div class="form-error" id="authError" role="alert"></div>
+      <button type="submit" class="btn-primary block" id="authSubmit">Ingresar</button>
+    </form>
+    <p class="muted small">Los usuarios nuevos se registran como <b>lector</b> (solo consulta). Un administrador puede otorgar permisos de edición.</p>
+  </div>
+</section>
+
+<!-- ============ APP ============ -->
+<div id="appView" class="wrap" hidden>
+  <header>
+    <div>
+      <h1>Dashboard de Valoración de Acciones</h1>
+      <div class="sub" id="subtitle">Cargando…</div>
+    </div>
+    <div class="actions">
+      <label class="inline">Corte
+        <select id="snapshotSel" aria-label="Fecha de los datos"></select>
+      </label>
+      <button id="themeBtn" title="Cambiar tema">◐</button>
+      <button id="exportBtn">⬇ CSV</button>
+      <span class="admin-only"><button id="newBtn">＋ Nuevo</button></span>
+      <span class="admin-only"><button class="btn-primary" id="importBtn">⬆ Importar</button></span>
+      <div class="menu">
+        <button id="userBtn" class="user-btn"><span id="userEmail"></span> <span class="role" id="userRole"></span> ▾</button>
+        <div class="menu-list" id="userMenu" hidden>
+          <button class="admin-only" data-act="snapshots">Gestionar cortes de fecha</button>
+          <button class="admin-only" data-act="users">Usuarios y roles</button>
+          <button class="admin-only" data-act="audit">Historial de cambios</button>
+          <button data-act="logout">Cerrar sesión</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="filters">
+    <label>Buscar<input type="search" id="q" placeholder="Ticker, nombre, industria, país…"></label>
+    <label>Sector<select id="fSector"></select></label>
+    <label>País<select id="fCountry"></select></label>
+    <label>Tipo<select id="fType"></select></label>
+    <label>Recomendación<select id="fRec"></select></label>
+    <button id="resetBtn" class="end">Limpiar filtros</button>
+    <span class="muted end count" id="countLbl"></span>
+  </div>
+
+  <div id="emptyState" class="card empty" hidden>
+    <h2>No hay datos todavía</h2>
+    <p class="muted">Este corte no tiene registros. <span class="admin-only">Usa <b>Importar</b> para cargar un Excel o <b>Nuevo</b> para agregar un instrumento.</span><span class="reader-only">Pide a un administrador que cargue la información.</span></p>
+  </div>
+
+  <div id="dashBody">
+    <div class="kpis" id="kpis"></div>
+    <div class="grid">
+      <div class="card"><h2>Capitalización de mercado por sector</h2><div class="cap">Suma de market cap, USD · clic en una barra para filtrar</div><div class="chart-box"><canvas id="cSector"></canvas></div></div>
+      <div class="card"><h2>P/E forward vs. potencial al precio objetivo</h2><div class="cap">Cada punto es una acción · P/E forward entre 0 y 100</div><div class="chart-box"><canvas id="cScatter"></canvas></div></div>
+      <div class="card"><h2>Variación a 52 semanas: mejores y peores 10</h2><div class="cap">Cambio de precio en 52 semanas · línea punteada = S&amp;P 500</div><div class="chart-box"><canvas id="c52"></canvas></div></div>
+      <div class="card"><h2>Mayor potencial según analistas (top 15)</h2><div class="cap">Upside al precio objetivo medio · mínimo 5 analistas</div><div class="chart-box"><canvas id="cUpside"></canvas></div></div>
+    </div>
+    <div class="card">
+      <h2>Detalle por acción</h2>
+      <div class="cap">Clic en un encabezado para ordenar y en una fila para ver la ficha<span class="admin-only">, editar o eliminar</span></div>
+      <div class="tabs" id="tabs"></div>
+      <div class="table-wrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+      <div class="pager"><span id="pageInfo"></span><span><button id="prev">‹ Anterior</button> <button id="next">Siguiente ›</button></span></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="modalBg"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<div class="loading" id="loading" hidden><div class="spinner"></div><span id="loadingMsg">Cargando…</span></div>
+
+<script src="js/app.js"></script>
+</body>
+</html>

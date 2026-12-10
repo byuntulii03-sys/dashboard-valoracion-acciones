@@ -1,0 +1,91 @@
+# Dashboard de Valoración de Acciones
+
+Dashboard web de métricas de valoración de acciones (datos de Yahoo Finance) con base de datos relacional en **Supabase (PostgreSQL)**, inicio de sesión con roles y CRUD completo. Se despliega en **Render** como sitio estático.
+
+- **Frontend:** HTML + JavaScript (sin compilación), Chart.js, SheetJS y supabase-js.
+- **Backend:** Supabase: PostgreSQL, Auth, Row Level Security y funciones RPC.
+- **Hosting:** Render Static Site (`render.yaml`).
+
+## Funcionalidades
+
+| Área | Detalle |
+|---|---|
+| Autenticación | Login, registro y recuperación de contraseña (Supabase Auth). |
+| Roles | **admin**: consulta y edita. **lector**: solo consulta. El primer usuario registrado queda como admin. |
+| Dashboard | KPIs, 4 gráficos, filtros, tabla ordenable por pestañas y ficha por acción. |
+| Cortes de fecha | Cada carga se guarda como un *snapshot* (p. ej. 05/12/2026), así se conserva el histórico. Hay un selector de fecha. |
+| Agregar / editar | Formulario con validaciones y catálogos (sector → industria, país, tipo, moneda, recomendación). |
+| Eliminar | Quitar un instrumento de un corte, eliminar un instrumento con todo su historial o eliminar un corte. Se confirma escribiendo el ticker o la fecha. |
+| Importar | Excel o CSV con prevalidación fila por fila. La carga es **atómica** (todo o nada), en modo agregar/actualizar o reemplazar. |
+| Administración | Gestión de cortes, usuarios y roles, e historial de cambios (auditoría). |
+| Exportar | CSV de la selección filtrada. |
+
+## Modelo de datos
+
+```mermaid
+erDiagram
+    sectors ||--o{ industries : contiene
+    industries ||--o{ instruments : clasifica
+    countries ||--o{ instruments : domicilia
+    currencies ||--o{ instruments : cotiza_en
+    quote_types ||--o{ instruments : tipo
+    snapshots ||--o{ observations : agrupa
+    instruments ||--o{ observations : se_observa_en
+    observations ||--|| market_data : tiene
+    observations ||--|| valuation_metrics : tiene
+    observations ||--|| fundamentals : tiene
+    observations ||--|| dividends : tiene
+    observations ||--|| analyst_consensus : tiene
+    recommendation_ratings ||--o{ analyst_consensus : califica
+    auth_users ||--|| profiles : perfil
+```
+
+| Tabla | Descripción | Claves y controles |
+|---|---|---|
+| `sectors` | Sectores económicos | PK identity, nombre único |
+| `industries` | Industrias | FK → sectors (RESTRICT). Cada industria pertenece a un solo sector |
+| `countries` | Países | nombre único |
+| `currencies` | Monedas ISO 4217 | PK `code` con formato `^[A-Z]{3}$` |
+| `quote_types` | EQUITY, ETF, CRYPTOCURRENCY… | PK `code` |
+| `recommendation_ratings` | strong_buy, buy, hold… con etiqueta en español | PK `code`, `sort_order` único |
+| `instruments` | Ticker y su clasificación | ticker único con formato validado, FKs a los catálogos, auditoría de creado/modificado por |
+| `snapshots` | Corte de fecha de los datos y variación del S&P 500 | `as_of_date` único |
+| `observations` | Instrumento × corte | UNIQUE (snapshot, instrumento), CASCADE al borrar el corte o el instrumento |
+| `market_data` | Precio, market cap, EV, beta, volúmenes y rango de 52 semanas | precio > 0, mín. 52s ≤ máx. 52s, beta entre -10 y 10 |
+| `valuation_metrics` | P/E, PEG, P/B, P/S, EV/x, EPS | P/E ≥ 0, P/S ≥ 0 |
+| `fundamentals` | Crecimiento, márgenes, ROE/ROA, deuda, caja y flujos | márgenes ≤ 100 %, deuda y caja ≥ 0 |
+| `dividends` | Dividendo, rendimiento (en %) y payout | rendimiento entre 0 y 100 % |
+| `analyst_consensus` | Precios objetivo, n.º de analistas y recomendación | mín. ≤ medio ≤ máx., recomendación media entre 1 y 5, FK a recommendation_ratings |
+| `profiles` | Usuario y rol | FK → auth.users. No se puede cambiar el rol propio ni quedarse sin administradores |
+| `audit_log` | Historial de INSERT/UPDATE/DELETE con datos anteriores y nuevos | se llena por triggers. Solo lo leen los administradores |
+
+**Métricas derivadas.** Upside, deuda neta, FCF yield, earnings yield, distancia y posición en el rango de 52 semanas se **calculan** en la vista `v_dashboard`, para que no puedan quedar inconsistentes.
+
+**Seguridad (RLS).** Los usuarios autenticados pueden leer. Solo `is_admin()` puede insertar, actualizar o eliminar. El rol `anon` no tiene acceso. Las vistas usan `security_invoker`.
+
+**Funciones RPC:**
+- `upsert_observation(p_snapshot_id, p jsonb)`: crea o actualiza un instrumento y sus 5 tablas de métricas en una sola transacción.
+- `import_snapshot(p_as_of_date, p_rows jsonb, p_source, p_benchmark_52w_change, p_replace)`: importación masiva atómica.
+- `set_user_role(p_user_id, p_role)`: cambio de rol (solo admin).
+
+## Estructura
+
+```
+public/            → sitio publicado en Render
+  index.html
+  css/styles.css
+  js/config.js     → URL y clave publicable de Supabase
+  js/app.js        → lógica del dashboard y del CRUD
+supabase/migrations/ → esquema SQL (aplicado en el proyecto de Supabase)
+seed/              → datos iniciales al 05/12/2026 (Excel y JSON)
+render.yaml        → Blueprint de Render
+```
+
+## Puesta en marcha
+
+1. **Supabase.** Aplica las migraciones de `supabase/migrations` en orden. Ya están aplicadas en el proyecto `dashboard-valoracion-acciones`.
+2. **Auth → URL Configuration.** Pon como *Site URL* la URL de Render y agrégala en *Redirect URLs*. Así funcionan los correos de confirmación y de recuperación de contraseña.
+3. **Primer usuario.** Regístrate en la app. El primer usuario recibe el rol **admin**. Los siguientes son **lector** hasta que un admin los promueva.
+4. **Render.** Crea un *Static Site* desde este repo (o usa el Blueprint `render.yaml`) con publish path `public`.
+
+Para usar otro proyecto de Supabase, cambia `public/js/config.js`. La clave publicable puede estar en el navegador: la protección la dan el login y RLS.

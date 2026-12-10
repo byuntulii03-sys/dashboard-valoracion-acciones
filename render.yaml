@@ -1,0 +1,28 @@
+# Blueprint de Render: sitio estático (HTML + JS) conectado a Supabase
+services:
+  - type: web
+    runtime: static
+    name: dashboard-valoracion-acciones
+    branch: main
+    buildCommand: echo "Sitio estatico sin compilacion"
+    staticPublishPath: ./public
+    pullRequestPreviewsEnabled: false
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=()
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://yjwejqtlhbuagwphnxzb.supabase.co wss://yjwejqtlhbuagwphnxzb.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+      - path: /js/*
+        name: Cache-Control
+        value: no-cache
