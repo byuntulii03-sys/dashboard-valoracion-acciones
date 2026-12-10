@@ -155,7 +155,7 @@ $('authForm').addEventListener('submit', async e=>{
     }
   }catch(err){
     const m=err.message||'';
-    $('authError').textContent = /Invalid login/i.test(m)?'Correo o contraseña incorrectos.':/Email not confirmed/i.test(m)?'Debes confirmar tu correo antes de ingresar.':/already registered/i.test(m)?'Ese correo ya está registrado.':errMsg(err);
+    $('authError').textContent = /Invalid login/i.test(m)?'Correo o contraseña incorrectos.':/Email not confirmed/i.test(m)?'Debes confirmar tu correo antes de ingresar.':/already registered/i.test(m)?'Ese correo ya está registrado.':/rate limit|over_email_send/i.test(m+(err.code||''))?'Se alcanzó el límite de envío de correos del servidor. Intenta de nuevo en una hora o pide al administrador que cree tu cuenta.':/only request this after|once every/i.test(m)?'Por seguridad debes esperar un minuto antes de volver a intentarlo.':errMsg(err);
   }finally{ $('authSubmit').disabled=false; }
 });
 
