@@ -187,3 +187,24 @@ code{font-size:12px;background:var(--surface-2);padding:1px 5px;border-radius:4p
 .cmp-co .alert li::marker{content:"⚠ ";color:var(--warn)}
 .win-table td,.win-table th{text-align:left}
 .kpi .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+
+/* ---------- Pesos óptimos ---------- */
+#appView[data-view="optimizer"] .market-only{display:none !important}
+#appView:not([data-view="optimizer"]) .optimizer-only{display:none !important}
+.opt-params{margin-bottom:16px}
+.opt-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.opt-grid{margin-top:14px}
+.opt-status{border-radius:12px;padding:14px 16px;margin-bottom:16px;border:1px solid var(--border);background:var(--surface)}
+.opt-status.ok{border-left:4px solid var(--pos)}
+.opt-status.warn{border-left:4px solid var(--warn)}
+.opt-status.err{border-left:4px solid var(--danger)}
+.opt-status h3{margin:0 0 4px;font-size:15px}
+.opt-status p{margin:4px 0 0;font-size:13px;color:var(--text-2)}
+table.corr{border-collapse:separate;border-spacing:2px;font-size:12px}
+table.corr th{text-align:center;position:static;background:none;cursor:default;font-weight:600;color:var(--text-2);padding:4px 6px}
+table.corr td{text-align:center;padding:6px 4px;border:none;border-radius:4px;min-width:44px;font-variant-numeric:tabular-nums}
+#optTbl td,#optTbl th,#optRefTbl td,#optRefTbl th,#optScenTbl td,#optScenTbl th{text-align:right}
+#optTbl td:first-child,#optTbl th:first-child,#optRefTbl td:first-child,#optRefTbl th:first-child,#optScenTbl td:first-child,#optScenTbl th:first-child{text-align:left}
+#optTbl tfoot td{font-weight:650;background:var(--surface-2)}
+.opt-chip-meta{font-size:11px;color:var(--text-3)}
+.chip.warn{border-color:var(--warn)}

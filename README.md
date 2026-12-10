@@ -19,6 +19,7 @@ Dashboard web de métricas de valoración de acciones (datos de Yahoo Finance) c
 | Importar | Excel o CSV con prevalidación fila por fila. La carga es **atómica** (todo o nada), en modo agregar/actualizar o reemplazar. |
 | Administración | Gestión de cortes, usuarios y roles, e historial de cambios (auditoría). |
 | Exportar | CSV de la selección filtrada. |
+| **Pesos Óptimos** | Optimización de Markowitz (media-varianza) sobre 5 años de precios diarios ajustados (`price_history`). Recibe de 2 a 15 acciones, una rentabilidad objetivo, un riesgo máximo (volatilidad anual), pesos mínimo y máximo por acción, una ventana de 1, 3 o 5 años y la tasa libre de riesgo. Calcula el portafolio de mínimo riesgo que alcanza el objetivo. Si el objetivo no es alcanzable o exige más riesgo del aceptado, lo indica y propone la alternativa más cercana. Muestra los pesos recomendados, la comparación con tu portafolio actual (o con pesos iguales), la frontera eficiente, la matriz de correlaciones, el máximo Sharpe y la mínima varianza. Permite guardar escenarios en Supabase y exportar a CSV. |
 | **Comparador de Acciones** | Busca por ticker, nombre, industria o sector y compara de 2 a 6 acciones del corte que elijas. Incluye 21 indicadores en 7 categorías, una tabla con lo mejor (▲) y lo más débil (▼) de cada indicador frente a la mediana, gráficos (radar por categoría, indicadores en %, capitalización y P/E forward), puntaje 0–100 por categoría y general, y un análisis automático con ventajas competitivas, fortalezas, debilidades y señales de atención. Sugiere empresas comparables de la misma industria, abre la ficha financiera de cada una y exporta a CSV. La selección se guarda por usuario en el navegador. |
 | **Mi Portafolio de Inversiones** | Cada usuario (admin o lector) registra sus compras: ticker, empresa, fecha, precio, cantidad y comisión. Se muestran KPIs (capital invertido, valor actual, ganancia o pérdida, rentabilidad), distribución por sector y por empresa, evolución del patrimonio, tabla de posiciones, historial de compras y una ficha por posición. Permite agregar, editar y eliminar compras, y exportar a CSV. |
 
@@ -62,11 +63,18 @@ erDiagram
 | `analyst_consensus` | Precios objetivo, n.º de analistas y recomendación | mín. ≤ medio ≤ máx., recomendación media entre 1 y 5, FK a recommendation_ratings |
 | `profiles` | Usuario y rol | FK → auth.users. No se puede cambiar el rol propio ni quedarse sin administradores |
 | `portfolio_transactions` | Compras de cada usuario: instrumento, empresa, fecha, precio, cantidad, comisión y notas | RLS: cada usuario solo ve y modifica sus propias filas. El dueño se asigna automáticamente. No admite fechas futuras (hora de Lima). Precio y cantidad > 0, comisión ≥ 0. FK a instruments con RESTRICT, así que no se puede borrar un instrumento que alguien tiene en su portafolio |
+| `price_history` | Cierre diario y cierre ajustado por instrumento (fuente: Yahoo Finance) | PK (instrumento, fecha), precio > 0, CASCADE al borrar el instrumento. Lectura para autenticados; escritura solo admin o funciones del sistema |
+| `price_sync_requests` | Descargas solicitadas a Yahoo Finance vía `pg_net` y su resultado | Lector: hasta 15 tickers por solicitud y no se repite un ticker antes de 12 h. Admin: puede descargar todos o forzar |
+| `optimization_scenarios` | Escenarios de Pesos Óptimos guardados por usuario (parámetros y resultado) | RLS por usuario, el dueño se asigna automáticamente, máximo 50 por usuario |
 | `audit_log` | Historial de INSERT/UPDATE/DELETE con datos anteriores y nuevos | se llena por triggers. Solo lo leen los administradores |
 
 **Métricas derivadas.** Upside, deuda neta, FCF yield, earnings yield, distancia y posición en el rango de 52 semanas se **calculan** en la vista `v_dashboard`, para que no puedan quedar inconsistentes.
 
 **Valoración del portafolio.** La vista `v_latest_prices` entrega el último precio de cada instrumento según el corte más reciente. `v_portfolio_transactions` cruza cada compra con ese precio. La evolución del patrimonio se calcula en el navegador a partir de las fechas de compra y de los cortes de precios: en cada fecha se usa el último precio conocido, sea de un corte o de una compra.
+
+**Pesos Óptimos: método.** `return_stats()` calcula en la base de datos los rendimientos diarios simples sobre las fechas en que cotizan todas las acciones elegidas, su media, su desviación y la matriz de covarianzas. Luego se anualizan multiplicando por 252. `optimizer-core.js` resuelve min wᵀΣw con Σw = 1, mín ≤ wᵢ ≤ máx y μᵀw ≥ objetivo (FISTA con proyección y bisección sobre la frontera), y verifica la restricción de volatilidad. El motor se verificó contra `scipy.optimize` (SLSQP) en los cuatro resultados posibles: objetivo alcanzable, limitado por el riesgo, no alcanzable y riesgo mínimo superior al máximo. La diferencia en los pesos fue menor a 0.0001 puntos porcentuales. Los rendimientos esperados son promedios históricos: **no garantizan resultados futuros**.
+
+Para descargar o actualizar el histórico: `select public.request_price_sync(null,'5y');` y, unos segundos después, `select public.process_price_sync();`. También se puede hacer desde la app con el botón "Actualizar histórico".
 
 **Seguridad (RLS).** Los usuarios autenticados pueden leer. Solo `is_admin()` puede insertar, actualizar o eliminar. El rol `anon` no tiene acceso. Las vistas usan `security_invoker`.
 
@@ -85,6 +93,8 @@ public/            → sitio publicado en Render
   js/app.js        → lógica del dashboard y del CRUD
   js/portfolio.js  → sección Mi Portafolio de Inversiones
   js/comparator.js → Comparador de Acciones (módulo independiente)
+  js/optimizer-core.js → motor de optimización de portafolios (sin dependencias)
+  js/optimizer.js  → interfaz de Pesos Óptimos
 supabase/migrations/ → esquema SQL (aplicado en el proyecto de Supabase)
 seed/              → datos iniciales al 05/12/2026 (Excel y JSON)
 render.yaml        → Blueprint de Render

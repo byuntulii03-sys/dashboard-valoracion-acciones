@@ -48,6 +48,7 @@
       <button id="exportBtn" class="market-only">⬇ CSV</button>
       <button id="pfExportBtn" class="portfolio-only">⬇ CSV</button>
       <button id="cmpExportBtn" class="compare-only">⬇ CSV</button>
+      <button id="optExportBtn" class="optimizer-only">⬇ CSV</button>
       <button class="btn-primary portfolio-only" id="pfAddBtn">＋ Registrar compra</button>
       <span class="admin-only market-only"><button id="newBtn">＋ Nuevo</button></span>
       <span class="admin-only market-only"><button class="btn-primary" id="importBtn">⬆ Importar</button></span>
@@ -67,6 +68,7 @@
     <button role="tab" data-view="market" class="active">📊 Mercado</button>
     <button role="tab" data-view="portfolio">💼 Mi Portafolio de Inversiones</button>
     <button role="tab" data-view="compare">⚖️ Comparador de Acciones</button>
+    <button role="tab" data-view="optimizer">🎯 Pesos Óptimos</button>
   </nav>
 
   <div id="marketView" class="market-only">
@@ -177,6 +179,62 @@
       </div>
     </div>
   </section>
+
+  <!-- ============ PESOS ÓPTIMOS ============ -->
+  <section id="optimizerView" class="optimizer-only">
+    <div class="card opt-params">
+      <div class="opt-head">
+        <div><h2>Parámetros del portafolio</h2><div class="cap">Modelo de media-varianza (Markowitz) con rendimientos, volatilidades y correlaciones históricas de precios diarios ajustados.</div></div>
+        <div class="actions"><button id="optUsePf">💼 Usar mi portafolio</button><button id="optSync">↻ Actualizar histórico</button></div>
+      </div>
+      <div class="cmp-search" style="margin-top:12px">
+        <input type="search" id="optSearch" placeholder="Agrega acciones por ticker, nombre, industria o sector (2 a 15)…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="optResults" aria-autocomplete="list">
+        <div class="cmp-results" id="optResults" role="listbox" hidden></div>
+      </div>
+      <div class="chips" id="optChips"></div>
+      <form id="optForm" class="fgrid opt-grid" novalidate>
+        <label class="field"><span class="req">Rentabilidad objetivo anual <span class="unit">%</span></span><input id="optTarget" inputmode="decimal" value="12"><span class="hint">Rendimiento esperado deseado</span></label>
+        <label class="field"><span>Perfil de riesgo</span><select id="optProfile"><option value="12">Conservador (≤ 12 %)</option><option value="18" selected>Moderado (≤ 18 %)</option><option value="25">Agresivo (≤ 25 %)</option><option value="custom">Personalizado</option></select><span class="hint">Volatilidad anual máxima aceptada</span></label>
+        <label class="field"><span class="req">Riesgo máximo <span class="unit">volatilidad anual %</span></span><input id="optMaxVol" inputmode="decimal" value="18"><span class="hint"></span></label>
+        <label class="field"><span class="req">Peso mínimo por acción <span class="unit">%</span></span><input id="optMinW" inputmode="decimal" value="0"><span class="hint">0 = puede quedar fuera</span></label>
+        <label class="field"><span class="req">Peso máximo por acción <span class="unit">%</span></span><input id="optMaxW" inputmode="decimal" value="40"><span class="hint">Limita la concentración</span></label>
+        <label class="field"><span>Ventana histórica</span><select id="optWindow"><option value="1">1 año</option><option value="3" selected>3 años</option><option value="5">5 años</option></select><span class="hint" id="optWindowHint"></span></label>
+        <label class="field"><span class="req">Tasa libre de riesgo <span class="unit">%</span></span><input id="optRf" inputmode="decimal" value="4"><span class="hint">Para el ratio de Sharpe</span></label>
+        <label class="field"><span class="req">Capital a invertir <span class="unit">USD</span></span><input id="optCapital" inputmode="decimal" value="10000"><span class="hint" id="optCapHint"></span></label>
+      </form>
+      <div class="notice err" id="optErr" hidden></div>
+      <div class="mfoot"><span class="muted small left">Los resultados son estimaciones basadas en el comportamiento histórico y <b>no garantizan rentabilidades futuras</b>.</span>
+        <button id="optSave" disabled>💾 Guardar escenario</button><button class="btn-primary" id="optRun">Calcular pesos óptimos</button></div>
+    </div>
+
+    <div id="optEmpty" class="card empty"><h2>Define tu portafolio</h2><p class="muted">Agrega al menos 2 acciones, ajusta la rentabilidad objetivo y el riesgo máximo, y presiona <b>Calcular pesos óptimos</b>.</p></div>
+
+    <div id="optBody" hidden>
+      <div class="opt-status" id="optStatus"></div>
+      <div class="kpis" id="optKpis"></div>
+      <div class="grid">
+        <div class="card"><h2>Distribución de pesos recomendada</h2><div class="cap">% del capital por acción</div><div class="chart-box"><canvas id="optWeights"></canvas></div></div>
+        <div class="card"><h2>Composición actual vs. optimizada</h2><div class="cap" id="optCmpCap"></div><div class="chart-box"><canvas id="optCompare"></canvas></div></div>
+      </div>
+      <div class="grid">
+        <div class="card"><h2>Frontera eficiente</h2><div class="cap">Rendimiento esperado vs. volatilidad anual con las restricciones definidas</div><div class="chart-box"><canvas id="optFrontier"></canvas></div></div>
+        <div class="card"><h2>Matriz de correlaciones</h2><div class="cap" id="optCorrCap">Correlación de rendimientos diarios · azul = positiva, rojo = negativa</div><div class="table-wrap" style="max-height:330px"><table class="corr" id="optCorr"></table></div></div>
+      </div>
+      <div class="card" style="margin-bottom:16px">
+        <h2>Asignación por acción</h2><div class="cap" id="optAllocCap"></div>
+        <div class="table-wrap"><table id="optTbl" class="list-table"></table></div>
+      </div>
+      <div class="card" style="margin-bottom:16px">
+        <h2>Portafolios de referencia</h2><div class="cap">Mismas acciones y restricciones · rendimiento y riesgo anualizados</div>
+        <div class="table-wrap"><table id="optRefTbl" class="list-table"></table></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="opt-head"><div><h2>Escenarios guardados</h2><div class="cap">Compara distintos parámetros. Se guardan en tu cuenta.</div></div></div>
+      <div class="table-wrap" style="margin-top:8px"><table id="optScenTbl" class="list-table"></table></div>
+    </div>
+  </section>
 </div>
 
 <div class="modal-bg" id="modalBg"><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
@@ -186,5 +244,7 @@
 <script src="js/app.js"></script>
 <script src="js/portfolio.js"></script>
 <script src="js/comparator.js"></script>
+<script src="js/optimizer-core.js"></script>
+<script src="js/optimizer.js"></script>
 </body>
 </html>
