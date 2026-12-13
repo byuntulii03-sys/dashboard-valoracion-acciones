@@ -257,9 +257,20 @@ function fillSelect(id,key,map){
 }
 function initFilters(){ fillSelect('fSector','SECTOR'); fillSelect('fCountry','COUNTRY'); fillSelect('fType','QUOTE_TYPE'); fillSelect('fRec','RECOMMENDATION',REC_ES); }
 
+// Acciones del portafolio del usuario (módulo Mi Portafolio)
+function myTickers(){ return new Set(window.Portfolio?.tickers?.()||[]); }
+function updateMineFilter(){
+  const n=myTickers().size, sel=$('fMine');
+  sel.options[1].textContent=`Solo mi portafolio (${n})`; sel.options[2].textContent=`Excluir mi portafolio (${n})`;
+  sel.options[1].disabled=sel.options[2].disabled=!n;
+  if(!n&&sel.value){ sel.value=''; }
+}
 function applyFilters(){
+  updateMineFilter();
   const q=$('q').value.trim().toLowerCase(), s=$('fSector').value, c=$('fCountry').value, t=$('fType').value, r=$('fRec').value;
+  const mine=$('fMine').value, held=myTickers();
   S.filtered=S.data.filter(d=>(!s||d.SECTOR===s)&&(!c||d.COUNTRY===c)&&(!t||d.QUOTE_TYPE===t)&&(!r||d.RECOMMENDATION===r)&&
+    (!mine||(mine==='only')===held.has(d.TICKER))&&
     (!q||[d.TICKER,d.NAME,d.INDUSTRY,d.SECTOR,d.COUNTRY].some(x=>x&&String(x).toLowerCase().includes(q))));
   S.page=0; render();
 }
@@ -341,10 +352,11 @@ function renderTable(){
   const rows=[...S.filtered].sort((a,b)=>{const x=a[k],y=b[k]; const nx=x==null||x==='', ny=y==null||y==='';
     if(nx&&ny) return 0; if(nx) return 1; if(ny) return -1; return (typeof x==='string'?x.localeCompare(y):x-y)*dir;});
   const pages=Math.max(1,Math.ceil(rows.length/PAGE)); S.page=Math.min(S.page,pages-1);
+  const heldSet=myTickers();
   const slice=rows.slice(S.page*PAGE,(S.page+1)*PAGE);
   tbl.tHead.innerHTML='<tr>'+cols.map(c=>`<th class="${TEXT.has(c)?'txt':''}" data-k="${c}">${LABELS[c]||c}${c===k?`<span class="arr">${dir>0?'▲':'▼'}</span>`:''}</th>`).join('')+'</tr>';
   tbl.tBodies[0].innerHTML=slice.map(r=>`<tr data-t="${esc(r.TICKER)}">`+cols.map(c=>{
-    let v=esc(fmt(c,r[c])); if(c==='TICKER') v=`<b>${v}</b>`; if(c==='RECOMMENDATION'&&r[c]) v=`<span class="pill">${v}</span>`;
+    let v=esc(fmt(c,r[c])); if(c==='TICKER') v=`<b>${v}</b>${heldSet.has(r.TICKER)?' <span title="En tu portafolio">💼</span>':''}`; if(c==='RECOMMENDATION'&&r[c]) v=`<span class="pill">${v}</span>`;
     return `<td class="${TEXT.has(c)?'txt':''} ${cls(c,r[c])}">${v}</td>`;}).join('')+'</tr>').join('')
     || `<tr><td colspan="${cols.length}" class="txt muted" style="padding:24px">Sin resultados para los filtros seleccionados.</td></tr>`;
   $('pageInfo').textContent=`Página ${S.page+1} de ${pages} · ${rows.length} filas`;
@@ -716,8 +728,8 @@ function exportCSV(){
    EVENTOS
    ===================================================================== */
 $('q').addEventListener('input',applyFilters);
-['fSector','fCountry','fType','fRec'].forEach(id=>$(id).addEventListener('change',applyFilters));
-$('resetBtn').onclick=()=>{['q','fSector','fCountry','fType','fRec'].forEach(id=>$(id).value=''); applyFilters();};
+['fSector','fCountry','fType','fRec','fMine'].forEach(id=>$(id).addEventListener('change',applyFilters));
+$('resetBtn').onclick=()=>{['q','fSector','fCountry','fType','fRec','fMine'].forEach(id=>$(id).value=''); applyFilters();};
 $('snapshotSel').onchange=async e=>{ S.snapshotId=Number(e.target.value)||null; try{ await loadData(); }catch(err){ toast(errMsg(err),'error'); } };
 $('tabs').addEventListener('click',e=>{const g=e.target.dataset.g; if(g){S.group=g; if(!GROUPS[g].includes(S.sortKey)){S.sortKey=GROUPS[g][1];S.sortDir=-1;} S.page=0; renderTable();}});
 $('tbl').tHead.addEventListener('click',e=>{const th=e.target.closest('th'); if(!th) return; const k=th.dataset.k; if(k===S.sortKey) S.sortDir*=-1; else {S.sortKey=k; S.sortDir=TEXT.has(k)?1:-1;} renderTable();});

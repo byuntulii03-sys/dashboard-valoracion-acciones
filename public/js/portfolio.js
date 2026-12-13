@@ -37,8 +37,14 @@
   }
   async function refresh(){
     if(!S.user) return;
-    try{ await Promise.all([loadInstruments(),loadTx()]); await loadHistory(); compute(); if(isVisible()) render(); }
+    try{ await Promise.all([loadInstruments(),loadTx()]); await loadHistory(); compute(); if(isVisible()) render(); syncMarket(); }
     catch(e){ toast('Portafolio: '+errMsg(e),'error',7000); }
+  }
+  // Mantiene al día el filtro "Mi portafolio" y la marca 💼 de la pestaña Mercado
+  function syncMarket(){
+    const v=$('appView').dataset.view||'market';
+    if(v!=='market'){ window._mineDirty=true; window.updateMineFilter?.(); return; }
+    if($('fMine').value) window.applyFilters?.(); else { window.updateMineFilter?.(); window.renderTable?.(); }
   }
   function reset(){ P.tx=[]; P.positions=[]; P.totals=null; P.hist=new Map(); }
 
@@ -289,7 +295,7 @@
     loading(true,'Guardando…');
     try{ const {data,error}=await fn(); if(error) throw error;
       if(!data||!data.length) throw new Error('No se modificó ningún registro (puede que ya no exista).');
-      closeModal(); toast('✓ '+okMsg); await loadTx(); await loadHistory(); compute(); render();
+      closeModal(); toast('✓ '+okMsg); await loadTx(); await loadHistory(); compute(); render(); syncMarket();
     }catch(e){ const m=/future|futura/i.test(e.message||'')?'La fecha de compra no puede ser futura.':errMsg(e);
       if($('pfErr')){ $('pfErr').hidden=false; $('pfErr').className='notice err'; $('pfErr').textContent=m; } else toast(m,'error',7000);
       onError&&onError();
@@ -470,7 +476,7 @@
         const {data,error}=await sb.rpc('import_portfolio',{p_rows:payload,p_replace:parsed.mode==='replace'});
         if(error) throw error;
         closeModal(); toast(`✓ ${data.inserted} compras importadas${data.removed?` · ${data.removed} reemplazadas`:''}.`,'',6000);
-        await loadTx(); await loadHistory(); compute(); render();
+        await loadTx(); await loadHistory(); compute(); render(); syncMarket();
       }catch(e){ toast('No se importó ninguna compra: '+errMsg(e),'error',9000); }
       finally{ loading(false); }
     };
@@ -490,7 +496,9 @@
     $('appView').dataset.view=v;
     document.querySelectorAll('.viewnav [data-view]').forEach(b=>{ b.classList.toggle('active',b.dataset.view===v); b.setAttribute('aria-selected',b.dataset.view===v); });
     try{ localStorage.setItem('view',v); }catch(_){}
-    if(v==='portfolio') render(); else if(typeof window.render==='function') window.render(); // render() del mercado (app.js)
+    if(v==='portfolio') render();
+    else if(v==='market'&&window._mineDirty&&typeof window.applyFilters==='function'){ window._mineDirty=false; window.applyFilters(); }
+    else if(typeof window.render==='function') window.render(); // render() del mercado (app.js)
   }
   document.querySelectorAll('.viewnav [data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
   $('pfAddBtn').onclick=()=>openForm(); $('pfEmptyAdd').onclick=()=>openForm();
@@ -509,5 +517,7 @@
   try{ const v=localStorage.getItem('view'); if(v==='portfolio') $('appView').dataset.view='portfolio'; }catch(_){}
   setTimeout(()=>setView($('appView').dataset.view||'market'),0);
 
-  window.Portfolio={refresh,reset,openForm,renderCharts,setView};
+  // Tickers con posición (para el filtro "Mi portafolio" de Mercado)
+  const tickers=()=>P.positions.map(p=>p.ticker);
+  window.Portfolio={refresh,reset,openForm,renderCharts,setView,tickers};
 })();
