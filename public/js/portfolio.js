@@ -296,6 +296,186 @@
     }finally{ loading(false); }
   }
 
+  /* ---------- Importar compras desde Excel ---------- */
+  const IMP_COLS={ticker:['ticker','simbolo','symbol','accion'],company_name:['nombredelaempresa','nombreempresa','empresa','nombre','company','companyname','compania'],
+    trade_date:['fechadecompra','fechacompra','fecha','date','tradedate'],quantity:['cantidaddeacciones','cantidad','acciones','nacciones','quantity','shares','titulos'],
+    price:['preciodecompra','preciocompra','precio','price','preciounitario'],fees:['comision','comisiones','fees','fee','costo'],notes:['notas','nota','notes','observaciones']};
+  const IMP_LABEL={ticker:'Ticker',company_name:'Nombre de la empresa',trade_date:'Fecha de compra',quantity:'Cantidad de acciones',price:'Precio de compra',fees:'Comisión',notes:'Notas'};
+  const normH=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const pad=n=>String(n).padStart(2,'0');
+  function parseNum(v){
+    if(v===null||v===undefined||v==='') return null;
+    if(typeof v==='number') return isFinite(v)?v:NaN;
+    let s=String(v).trim().replace(/\s|\$|US\$|USD/gi,''); if(s==='') return null;
+    const c=s.lastIndexOf(','), d=s.lastIndexOf('.');
+    if(c>-1&&d>-1){ s = c>d ? s.replace(/\./g,'').replace(',','.') : s.replace(/,/g,''); }
+    else if(c>-1){ s = /^\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g,'') : s.replace(',','.'); }
+    return /^-?\d*\.?\d+(e[-+]?\d+)?$/i.test(s)?Number(s):NaN;
+  }
+  // Fechas: número de serie de Excel, texto dd/mm/aaaa (formato Perú) o aaaa-mm-dd
+  function parseDate(v){
+    if(v===null||v===undefined||v==='') return null;
+    let y,m,d;
+    if(typeof v==='number'&&isFinite(v)){ const dt=new Date(Math.round((v-25569)*864e5)); y=dt.getUTCFullYear(); m=dt.getUTCMonth()+1; d=dt.getUTCDate(); }
+    else if(v instanceof Date){ y=v.getFullYear(); m=v.getMonth()+1; d=v.getDate(); }
+    else { const s=String(v).trim(); let k;
+      if((k=s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/))) { y=+k[1]; m=+k[2]; d=+k[3]; }
+      else if((k=s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/))) { d=+k[1]; m=+k[2]; y=+k[3]; if(y<100) y+=2000; }
+      else return 'invalid'; }
+    const dt=new Date(Date.UTC(y,m-1,d));
+    if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==m-1||dt.getUTCDate()!==d) return 'invalid';
+    return `${y}-${pad(m)}-${pad(d)}`;
+  }
+  function readSheet(buf){
+    const wb=XLSX.read(buf,{type:'array'});
+    const ws=wb.Sheets[wb.SheetNames[0]];
+    const aoa=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null,blankrows:false});
+    let hi=-1, map=null;
+    for(let i=0;i<Math.min(aoa.length,15)&&hi<0;i++){
+      const m={}; (aoa[i]||[]).forEach((h,j)=>{ const n=normH(h); for(const [k,al] of Object.entries(IMP_COLS)) if(m[k]===undefined&&al.includes(n)) m[k]=j; });
+      if(['ticker','trade_date','quantity','price'].every(k=>m[k]!==undefined)){ hi=i; map=m; }
+    }
+    if(hi<0) throw new Error('No se encontraron los encabezados. El archivo debe tener las columnas: Ticker, Nombre de la empresa, Fecha de compra, Cantidad de acciones, Precio de compra y Comisión.');
+    const rows=[];
+    for(let i=hi+1;i<aoa.length;i++){
+      const a=aoa[i]||[], get=k=>map[k]===undefined?null:a[map[k]];
+      if(['ticker','trade_date','quantity','price'].every(k=>get(k)===null||String(get(k)).trim()==='')) continue;
+      rows.push({row:i+1, ticker:String(get('ticker')??'').trim().toUpperCase(), company_name:String(get('company_name')??'').trim(),
+        rawDate:get('trade_date'), trade_date:parseDate(get('trade_date')), quantity:parseNum(get('quantity')), price:parseNum(get('price')),
+        fees:map.fees===undefined?0:(parseNum(get('fees'))??0), notes:map.notes===undefined?null:(String(get('notes')??'').trim()||null)});
+    }
+    return {rows, sheet:wb.SheetNames[0], missing:Object.keys(IMP_LABEL).filter(k=>map[k]===undefined&&k!=='notes')};
+  }
+
+  async function closesFor(rows){
+    // Cierre real (sin ajustar) del día de compra, o el hábil anterior, para detectar precios mal digitados
+    const ids=[...new Set(rows.map(r=>P.byTicker.get(r.ticker)?.instrument_id).filter(Boolean))];
+    const dates=rows.map(r=>r.trade_date).filter(d=>d&&d!=='invalid').sort();
+    const out=new Map(); if(!ids.length||!dates.length) return out;
+    const from=new Date(dates[0]); from.setUTCDate(from.getUTCDate()-7);
+    for(let k=0;;k+=1000){
+      const {data,error}=await sb.from('price_history').select('instrument_id,price_date,close').in('instrument_id',ids)
+        .gte('price_date',from.toISOString().slice(0,10)).lte('price_date',dates[dates.length-1]).order('instrument_id').order('price_date').range(k,k+999);
+      if(error) throw error;
+      data.forEach(x=>{ if(!out.has(x.instrument_id)) out.set(x.instrument_id,[]); out.get(x.instrument_id).push(x); });
+      if(data.length<1000) break;
+    }
+    return out;
+  }
+  const closeOn=(hist,id,d)=>{ const arr=hist.get(id)||[]; let best=null; for(const x of arr){ if(x.price_date<=d) best=x; else break; } return best; };
+
+  function validateImportRows(rows,hist){
+    const today=limaToday(), existing=new Set(P.tx.map(t=>`${t.ticker}|${t.trade_date}|${(+t.quantity).toFixed(6)}|${(+t.price).toFixed(6)}`));
+    const seen=new Map();
+    for(const r of rows){
+      r.errors=[]; r.warnings=[]; r.dup=false;
+      const inst=P.byTicker.get(r.ticker);
+      if(!r.ticker) r.errors.push('Falta el ticker');
+      else if(!inst) r.errors.push(`${r.ticker} no está en la plataforma`);
+      if(!r.company_name){ const prev=lastCompany(r.ticker); if(prev){ r.company_name=prev; r.warnings.push('Nombre de empresa vacío: se usará el registrado antes'); } else r.errors.push('Falta el nombre de la empresa'); }
+      else if(r.company_name.length>120) r.errors.push('Nombre de empresa de más de 120 caracteres');
+      if(r.trade_date===null) r.errors.push('Falta la fecha de compra');
+      else if(r.trade_date==='invalid') r.errors.push(`Fecha no válida (“${r.rawDate}”); usa dd/mm/aaaa`);
+      else if(r.trade_date>today) r.errors.push('La fecha de compra es futura');
+      else if(r.trade_date<'1970-01-01') r.errors.push('Fecha anterior a 1970');
+      if(r.quantity===null) r.errors.push('Falta la cantidad'); else if(!isNum(r.quantity)) r.errors.push('Cantidad no numérica');
+      else if(r.quantity<=0) r.errors.push('La cantidad debe ser mayor que 0'); else if(Math.round(r.quantity*1e6)/1e6!==r.quantity) r.warnings.push('Cantidad redondeada a 6 decimales');
+      if(r.price===null) r.errors.push('Falta el precio'); else if(!isNum(r.price)) r.errors.push('Precio no numérico'); else if(r.price<=0) r.errors.push('El precio debe ser mayor que 0');
+      if(!isNum(r.fees)) r.errors.push('Comisión no numérica'); else if(r.fees<0) r.errors.push('La comisión no puede ser negativa');
+      if(r.notes&&r.notes.length>500) r.errors.push('Notas de más de 500 caracteres');
+      if(!r.errors.length&&inst){
+        const c=closeOn(hist,inst.instrument_id,r.trade_date);
+        if(c&&c.close>0){ r.close=c.close; r.closeDate=c.price_date; const dev=r.price/c.close-1;
+          if(Math.abs(dev)>0.15) r.warnings.push(`Precio ${dev>0?'mayor':'menor'} en ${nf(0).format(Math.abs(dev)*100)}% al cierre del ${fmtDate(c.price_date)} (${money(c.close)}): revisa si está bien digitado`); }
+        const key=`${r.ticker}|${r.trade_date}|${r.quantity.toFixed(6)}|${r.price.toFixed(6)}`;
+        if(existing.has(key)){ r.dup=true; r.warnings.push('Ya está registrada en tu portafolio'); }
+        if(seen.has(key)) r.warnings.push(`Igual a la fila ${seen.get(key)} del archivo`); else seen.set(key,r.row);
+      }
+    }
+    return rows;
+  }
+  function lastCompany(t){ const prev=P.tx.find(x=>x.ticker===t); return prev?prev.company_name:(P.byTicker.get(t)?.name||''); }
+
+  function downloadTemplate(){
+    const ws=XLSX.utils.aoa_to_sheet([Object.values(IMP_LABEL).slice(0,6)]);
+    ws['!cols']=[{wch:10},{wch:30},{wch:16},{wch:20},{wch:17},{wch:11}];
+    const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Compras');
+    XLSX.writeFile(wb,'plantilla_mi_portafolio.xlsx');
+  }
+
+  function openImport(){
+    let parsed=null, fileName='';
+    openModal(`<div class="mhead"><div><h3>Importar compras desde Excel</h3>
+        <div class="muted small">Columnas: <b>Ticker</b>, <b>Nombre de la empresa</b>, <b>Fecha de compra</b> (dd/mm/aaaa), <b>Cantidad de acciones</b>, <b>Precio de compra</b> (USD por acción) y <b>Comisión</b> (USD). Se lee la primera hoja. <a href="#" id="imTpl">Descargar plantilla</a></div></div><button data-close>✕</button></div>
+      <div class="drop" id="pfDrop">Arrastra tu archivo .xlsx, .xls o .csv aquí o haz clic para seleccionarlo<input type="file" id="pfFile" accept=".xlsx,.xls,.csv" hidden></div>
+      <div id="pfImInfo"></div>
+      <div class="mfoot"><button data-close>Cancelar</button><button class="btn-primary" id="pfImGo" disabled>Importar</button></div>`);
+    $('imTpl').onclick=e=>{ e.preventDefault(); downloadTemplate(); };
+    const drop=$('pfDrop'), file=$('pfFile');
+    drop.onclick=()=>file.click();
+    ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over');}));
+    ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over');}));
+    drop.addEventListener('drop',e=>handle(e.dataTransfer.files[0]));
+    file.onchange=e=>handle(e.target.files[0]);
+
+    function show(){
+      const R=parsed.rows, err=R.filter(r=>r.errors.length), warn=R.filter(r=>!r.errors.length&&r.warnings.length), dup=R.filter(r=>r.dup);
+      const mode=$('pfImMode')?.value||'add', skipErr=$('pfImSkipErr')?.checked??false, skipDup=$('pfImSkipDup')?.checked??true;
+      const sel=R.filter(r=>!r.errors.length&&!(mode==='add'&&skipDup&&r.dup));
+      const total=sel.reduce((a,r)=>a+r.price*r.quantity+(r.fees||0),0);
+      const status=r=>r.errors.length?`<span class="neg">✗ ${esc(r.errors.join(' · '))}</span>`:r.warnings.length?`<span style="color:var(--warn)">⚠ ${esc(r.warnings.join(' · '))}</span>`:'<span class="pos">✓ Lista</span>';
+      $('pfImInfo').innerHTML=`
+        <div class="notice"><b>${esc(fileName)}</b> · hoja “${esc(parsed.sheet)}”: <b>${R.length}</b> compras leídas · <span class="pos">${R.length-err.length-warn.length} listas</span> · <span style="color:var(--warn)">${warn.length} con advertencias</span> · <span class="neg">${err.length} con errores</span>${dup.length?` · ${dup.length} ya registradas`:''}
+          ${parsed.missing.length?`<br><span class="muted">Columnas no encontradas (opcionales): ${esc(parsed.missing.map(k=>IMP_LABEL[k]).join(', '))}${parsed.missing.includes('fees')?' → comisión = 0':''}.</span>`:''}</div>
+        <div class="fgrid" style="margin-top:12px">
+          <label class="field"><span>Modo</span><select id="pfImMode"><option value="add" ${mode==='add'?'selected':''}>Agregar a mi portafolio</option><option value="replace" ${mode==='replace'?'selected':''}>Reemplazar todo mi portafolio (${P.tx.length} compras actuales)</option></select></label>
+          <label class="inline" style="align-self:end;padding-bottom:8px"><input type="checkbox" id="pfImSkipDup" ${skipDup?'checked':''} ${mode==='replace'?'disabled':''}> Omitir compras ya registradas</label>
+          ${err.length?`<label class="inline" style="align-self:end;padding-bottom:8px"><input type="checkbox" id="pfImSkipErr" ${skipErr?'checked':''}> Importar solo las filas sin errores</label>`:''}
+        </div>
+        <div class="table-wrap" style="max-height:340px;margin-top:10px"><table class="list-table"><thead><tr><th>Fila</th><th>Ticker</th><th>Empresa</th><th>Fecha</th><th>Cantidad</th><th>Precio</th><th>Comisión</th><th>Total</th><th>Estado</th></tr></thead><tbody>
+          ${[...R].sort((a,b)=>(b.errors.length?2:b.warnings.length?1:0)-(a.errors.length?2:a.warnings.length?1:0)||a.row-b.row).map(r=>`<tr${r.errors.length?' style="background:color-mix(in srgb,var(--danger) 7%,transparent)"':''}><td>${r.row}</td><td><b>${esc(r.ticker||'—')}</b></td><td>${esc(r.company_name||'—')}</td>
+            <td>${r.trade_date&&r.trade_date!=='invalid'?fmtDate(r.trade_date):esc(r.rawDate??'—')}</td><td>${isNum(r.quantity)?qf.format(r.quantity):'—'}</td><td>${isNum(r.price)?money(r.price):'—'}</td>
+            <td>${isNum(r.fees)?money(r.fees):'—'}</td><td>${isNum(r.price)&&isNum(r.quantity)?money(r.price*r.quantity+(r.fees||0)):'—'}</td>
+            <td style="white-space:normal;min-width:220px">${status(r)}</td></tr>`).join('')}
+        </tbody></table></div>
+        ${err.length&&!skipErr?`<div class="notice err">Hay ${err.length} fila(s) con errores. Corrige el archivo y vuelve a cargarlo, o marca “Importar solo las filas sin errores”.</div>`:''}
+        ${mode==='replace'?`<div class="notice warn">Se <b>eliminarán tus ${P.tx.length} compras actuales</b> y se reemplazarán por las ${sel.length} del archivo.</div>`:''}
+        <div class="muted small" style="margin-top:8px">Se importarán <b>${sel.length}</b> compras por un total invertido de <b>${money(total)}</b>. Las advertencias no impiden importar. La importación es “todo o nada”: si algo falla, no se guarda ninguna fila.</div>`;
+      $('pfImMode').onchange=show; $('pfImSkipDup').onchange=show; if($('pfImSkipErr')) $('pfImSkipErr').onchange=show;
+      $('pfImGo').disabled=!sel.length||(err.length&&!skipErr);
+      $('pfImGo').textContent=sel.length?`Importar ${sel.length} compra(s)`:'Importar';
+      parsed.selected=sel; parsed.mode=mode;
+    }
+    async function handle(f){
+      if(!f) return;
+      if(f.size>10*1024*1024) return toast('El archivo supera 10 MB.','error');
+      fileName=f.name; drop.firstChild.textContent=`📄 ${f.name} — clic para cambiar`;
+      loading(true,'Leyendo y validando el archivo…');
+      try{
+        const res=readSheet(new Uint8Array(await f.arrayBuffer()));
+        if(!res.rows.length) throw new Error('El archivo no tiene compras debajo de los encabezados.');
+        if(res.rows.length>2000) throw new Error('Máximo 2000 compras por importación.');
+        if(!P.instruments.length) await loadInstruments();
+        const hist=await closesFor(res.rows.filter(r=>P.byTicker.has(r.ticker)&&r.trade_date&&r.trade_date!=='invalid'));
+        parsed={...res,rows:validateImportRows(res.rows,hist)}; show();
+      }catch(e){ parsed=null; $('pfImGo').disabled=true; $('pfImInfo').innerHTML=`<div class="notice err">${esc(errMsg(e))}</div>`; }
+      finally{ loading(false); }
+    }
+    $('pfImGo').onclick=async()=>{
+      const sel=parsed?.selected||[]; if(!sel.length) return;
+      if(parsed.mode==='replace'&&P.tx.length&&!await confirmDialog({title:'Reemplazar portafolio',body:`Se eliminarán tus <b>${P.tx.length}</b> compras actuales y se cargarán <b>${sel.length}</b> desde el archivo. No se puede deshacer.`,confirmText:'Reemplazar',danger:true,requireText:'REEMPLAZAR'})) return openImport();
+      loading(true,`Importando ${sel.length} compras…`);
+      try{
+        const payload=sel.map(r=>({row:r.row,ticker:r.ticker,company_name:r.company_name,trade_date:r.trade_date,quantity:Math.round(r.quantity*1e6)/1e6,price:r.price,fees:r.fees||0,notes:r.notes}));
+        const {data,error}=await sb.rpc('import_portfolio',{p_rows:payload,p_replace:parsed.mode==='replace'});
+        if(error) throw error;
+        closeModal(); toast(`✓ ${data.inserted} compras importadas${data.removed?` · ${data.removed} reemplazadas`:''}.`,'',6000);
+        await loadTx(); await loadHistory(); compute(); render();
+      }catch(e){ toast('No se importó ninguna compra: '+errMsg(e),'error',9000); }
+      finally{ loading(false); }
+    };
+  }
+
   /* ---------- Exportar ---------- */
   function exportCSV(){
     const cols=['trade_date','ticker','company_name','sector','quantity','price','fees','invested','market_price','market_price_date','market_value','notes'];
@@ -314,6 +494,7 @@
   }
   document.querySelectorAll('.viewnav [data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
   $('pfAddBtn').onclick=()=>openForm(); $('pfEmptyAdd').onclick=()=>openForm();
+  $('pfImportBtn').onclick=openImport; $('pfEmptyImport').onclick=openImport;
   $('pfExportBtn').onclick=exportCSV;
   $('pfQ').addEventListener('input',renderTable);
   $('pfTabs').addEventListener('click',e=>{ const t=e.target.dataset.pft; if(t){ P.tab=t; renderTable(); } });
